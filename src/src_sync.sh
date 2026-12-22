@@ -10,7 +10,7 @@ git add -A src
 git status --short | head -30
 git -c user.name="Döngü" -c user.email="dongu@users.noreply.github.com" commit -q -m "src: $V ($MSG)
 
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_019Lt6xGFxABfQnrFWcbi5x2" || { echo "değişiklik yok"; exit 0; }
 git push -q origin HEAD:main
 git log -1 --format='%h %ci %s' | cut -c1-140

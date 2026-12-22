@@ -22,7 +22,7 @@ done
 [ -z "$(cd /home/claude/okey && find mobile/plugins sunucu -type f | while read -r f; do [ -n "$(git -C $R ls-files -- "$f")" ] || echo "$f"; done)" ] || { echo "HATA: mobile/plugins ya da sunucu altında depoya girmeyen dosya var. Gönderim durduruldu."; git reset -q; exit 1; }
 git -c user.name="Döngü" -c user.email="dongu@users.noreply.github.com" commit -q -m "$V: $MSG
 
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_019Lt6xGFxABfQnrFWcbi5x2" || { echo "değişiklik yok"; exit 0; }
 git push -q origin HEAD:main
 git log -1 --format='%h %ci %s'

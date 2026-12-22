@@ -128,11 +128,13 @@
   // Kavram adları (arayüz genelinde aynı): Oyuncu seviyesi (profil XP) · Kıraathane seviyesi (mekânın aşaması; masa kapasitesi ve eşyalar) · İtibar (harcanmaz, yükseltme şartı) · Cüzdanım (kişisel altın) · Kıraathane kasası (işletme altını).
 
   // ---------- akış ----------
-  V.open = function () { if (!A.ACC.on) { A.toast(__L("Kıraathane yalnız oyunun sunucu adresinde (hesapla) açılır; prototipte yok."), 'warn'); return; } vapi('get', {}, function (e, r) { if (e) return; if (!r.venue) showCreate(); else showExterior(); }); };
-  V.visit = function (code) { vapi('get', { code: code }, function (e) { if (e) return; showExterior(); }); };
+  function closed() { if (A.venueOn()) return false; A.venueSoon(); return true; } // v10.21 (K222): kıraathane kapalıyken hiçbir giriş açılmaz
+  V.open = function () { if (closed()) return; if (!A.ACC.on) { A.toast(__L("Kıraathane yalnız oyunun sunucu adresinde (hesapla) açılır; prototipte yok."), 'warn'); return; } vapi('get', {}, function (e, r) { if (e) return; if (!r.venue) showCreate(); else showExterior(); }); };
+  V.visit = function (code) { if (closed()) return; vapi('get', { code: code }, function (e) { if (e) return; showExterior(); }); };
   // v10.06 (K151): arkadaşın kıraathanesine kodsuz giriş (Arkadaşlar → arkadaş → "Kıraathanesine Git"). Sunucu arkadaşlığı ve erişimi doğrular; kod istenmez.
   // Yanıt 12 sn içinde gelmezse açık uyarı (belirsiz bekleme yok); arkadaşın kıraathanesi yoksa açıklama; başka engelde sunucunun nedeni yazılır.
   V.visitFriend = function (id, name) {
+    if (closed()) return;
     var my = (V.fseq = (V.fseq || 0) + 1), done = false;
     A.toast(__L("{0}kıraathaneye bağlanılıyor…", [(name ? name + ': ' : '')]), '', 1600);
     var tm = setTimeout(function () { if (done || my !== V.fseq) return; done = true; A.toast(__L("Kıraathaneye ulaşılamadı: sunucu yanıt vermedi ya da bağlantı yok. Biraz sonra yeniden dene."), 'warn', 4200); }, 12000);
@@ -146,6 +148,7 @@
   };
   // ---------- v10.11 (K178): Keşfet — popüler / yeni açılan herkese açık kıraathaneler; kodla git ----------
   V.discover = function (tab) {
+    if (closed()) return;
     if (!A.ACC.on) { A.toast(__L("Keşfet yalnız oyunun sunucu adresinde (hesapla) açılır."), 'warn'); return; }
     tab = tab === 'new' ? 'new' : 'popular'; V.discTab = tab;
     A.overlay(__L("<h2>Kıraathaneleri keşfet</h2><div class=\"soctabs\" id=\"vdTabs\"><button class=\"stab{0}\" data-tab=\"popular\">🔥 Popüler</button><button class=\"stab{1}\" data-tab=\"new\">✨ Yeni açılan</button></div><div class=\"socbody vdbody\" id=\"vdBody\"><p class=\"note\">Yükleniyor…</p></div><div class=\"row left vdcode\"><input type=\"text\" id=\"vdCode\" placeholder=\"KIRAATHANE KODU\" maxlength=\"5\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\"><button class=\"soft\" id=\"vdGo\">Kodla git</button></div><div class=\"row\"><button class=\"primary\" id=\"vdClose\">Kapat</button></div>", [(tab === 'popular' ? ' on' : ''), (tab === 'new' ? ' on' : '')]), 'socwin vdwin');
@@ -174,7 +177,7 @@
     A.socReport(v.ownerId, __L("{0} (kıraathane)", [(v.name)]), 'kiraathane:' + v.code, 'ad');
     $('vrClose').onclick = function () { A.overlay(null); };
   }
-  V.returnAfterMatch = function (code) { vapi('get', { code: code }, function (e) { if (e) { A.showLobby(); return; } showInterior(); }); };
+  V.returnAfterMatch = function (code) { if (!A.venueOn()) { A.showLobby(); return; } vapi('get', { code: code }, function (e) { if (e) { A.showLobby(); return; } showInterior(); }); };
   function showCreate() {
     A.stopSession(); A.setState('VENUE');
     var themes = VENUE_THEMES;

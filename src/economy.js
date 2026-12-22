@@ -27,6 +27,8 @@
     ads: { gold: 40, dailyMax: 5, cooldownMs: 60000 }, // v10.19 (K208): ödüllü reklam — izlenen her reklam için altın, UTC günü başına en çok dailyMax, iki reklam arası en az cooldownMs
     dailyQuests: [[2, 30, 30], [4, 40, 40], [6, 60, 50]],      // [uygun insan eli, altın, XP] — birikimli
     weeklyQuests: [[24, 200, 150], [48, 300, 200]],
+    // v10.21 (K222): ilk yayında kapalı bölümler. Sunucu ortam değişkeniyle değiştirir (KIRAATHANE=1 · ALTIN_MASA=0) ve oyuncuya hesap bilgisiyle bildirir.
+    features: { kiraathane: false, altinMasa: true },
     stakes: [                                // giriş altınlı masalar (el başına; maç = el sayısı × giriş)
       { id: 'sosyal', name: __L("Sosyal"), entry: 0, level: 1 },
       { id: 'bronz', name: __L("Bronz"), entry: 100, level: 5 },
@@ -327,7 +329,7 @@
     var rw = handReward({ ranks: opts.ranks, me: opts.me, humans: opts.humans, dayHands: e.hands });
     p.coins = (p.coins || 0) + rw.gold; p.xp = (p.xp || 0) + rw.xp;
     var rankTxt = __L("{0}. sıra", [(opts.ranks[opts.me])]);
-    lines.push(__L("El ödülü ({0}{1}{2}): +{3} altın · +{4} XP", [(rankTxt), (rw.coef < 1 ? __L(", {0} insan ×{1}", [(opts.humans), (fmt(rw.coef))]) : ''), (rw.rate < 1 ? (rw.rate ? __L(", günlük %25 bant") : __L(", günlük sınır doldu")) : ''), (rw.gold), (rw.xp)]));
+    lines.push(__L("El ödülü ({0}{1}{2}): +{3} altın · +{4} XP", [(rankTxt), (rw.coef < 1 ? __L(", {0} oyuncu ×{1}", [(opts.humans), (fmt(rw.coef))]) : ''), (rw.rate < 1 ? (rw.rate ? __L(", günlük %25 bant") : __L(", günlük sınır doldu")) : ''), (rw.gold), (rw.xp)]));
     var quests = questCheck(e, p, lines);
     var lu = levelUps(p, e); if (lu) lines.push(__L("Seviye {0}! +{1} altın", [(lu.to), (lu.gold)]));
     if (p.stats) { if (p.stats.real == null) p.stats.real = p.stats.hands || 0; p.stats.hands = (p.stats.hands || 0) + 1; p.stats.real += 1; } // real (v9.86): gerçek oyuncularla uygun el (mekân hedefi); eski kayıtta önce geçmiş eller sayılır

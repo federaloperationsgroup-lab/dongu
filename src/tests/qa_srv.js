@@ -2,8 +2,8 @@
 const { spawn } = require('child_process'); const fs = require('fs'); const http = require('http'); const path = require('path');
 const WebSocket = require('ws');
 const SRVDIR = process.env.SRVDIR || '/home/claude/okey/server';
-function start(port, env, logFile) {
-  for (const f of ['players.json', 'venues.json', 'rooms.json', 'rooms.json.tmp', 'matches.jsonl', 'meta.json', 'social.json', 'dm.json', 'reports.jsonl']) { try { fs.unlinkSync(path.join(SRVDIR, 'data', f)); } catch (e) {} }
+function start(port, env, logFile, keep) { // keep: true → eski kayıtlar silinmez (yeniden başlatma denemesi)
+  if (!keep) for (const f of ['players.json', 'venues.json', 'rooms.json', 'rooms.json.tmp', 'matches.jsonl', 'meta.json', 'social.json', 'dm.json', 'reports.jsonl']) { try { fs.unlinkSync(path.join(SRVDIR, 'data', f)); } catch (e) {} }
   if (logFile) { try { fs.unlinkSync(logFile); } catch (e) {} } const out = logFile ? fs.openSync(logFile, 'a') : 'ignore'; // 'a': stdout+stderr aynı dosyaya karışmadan (konum paylaşımı)
   const srv = spawn('node', ['server.js'], { cwd: SRVDIR, env: Object.assign({}, process.env, { PORT: String(port), NODE_PATH: '/opt/npm-tools/node_modules' }, env || {}), stdio: ['ignore', out, out] });
   srv.port = port; CHILDREN.push(srv); return srv;

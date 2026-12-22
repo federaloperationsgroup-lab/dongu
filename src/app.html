@@ -1209,6 +1209,9 @@ div.win .oklbl { position: absolute; left: 0; width: 900px; top: 585px; text-ali
 .nav .base { position: absolute; left: 0; top: 0; width: 80px; height: 80px; pointer-events: none; }
 .nav .ic { position: absolute; left: 14px; top: 14px; width: 52px; height: 52px; pointer-events: none; }
 .nav small { position: absolute; left: -20px; right: -20px; top: 78px; font-size: 13px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.7); white-space: nowrap; }
+/* v10.21 (K222): "Kıraathane yakında" penceresi; altın girişli masalar kapalıyken boş satır yer kaplamaz */
+.vsoon { display: flex; gap: 18px; align-items: flex-start; text-align: left; } .vsoon img { width: 110px; height: 110px; flex: none; object-fit: contain; } .vsoon p { margin: 0 0 8px; }
+.tables .stakes:empty { display: none; }
 .nav.soon .ic, .nav.soon .base { filter: grayscale(.6) brightness(.8); } .nav.soon small { color: #c9cfe3; }
 .nav.soon em { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); font-style: normal; font-family: var(--body); font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #fff; background: #b8322b; border: 1px solid #ffd0c8; padding: 1px 7px; border-radius: 9px; white-space: nowrap; pointer-events: none; }
 .nav:active { transform: translateY(2px); }

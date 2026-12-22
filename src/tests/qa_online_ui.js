@@ -14,7 +14,7 @@ const SCAN = function () {
 };
 (async () => {
   let pass = 0, fail = 0; const ok = (c, n, x) => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? ' :: ' + String(x).slice(0, 400) : '')); };
-  const srv = S.start(PORT, { ADMIN_KEY: KEY, QUICK_WAIT: '3000', PREP_MS: '3000', PREP_FIRST_MS: '3000', BOT_DELAY: '150', NEXT_DELAY: '2500', RESULT_GAP_MS: '800', TURN_MS: '20000' }, LOG); await S.up(PORT, LOG, true);
+  const srv = S.start(PORT, { KIRAATHANE: '1', /* v10.21: kıraathane ilk yayında kapalı; bu test açık hâlini dener (kapalı hâli: qa_venue_closed.js) */ ADMIN_KEY: KEY, QUICK_WAIT: '3000', PREP_MS: '3000', PREP_FIRST_MS: '3000', BOT_DELAY: '150', NEXT_DELAY: '2500', RESULT_GAP_MS: '800', TURN_MS: '20000' }, LOG); await S.up(PORT, LOG, true);
   const browser = await chromium.launch(); const errs = []; const TR = new Map(); let shotN = 0;
   async function mk(name, lang, phone) {
     const ctx = await browser.newContext(phone ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } });
