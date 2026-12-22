@@ -81,3 +81,15 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 - `tests/sunucu_smoke.sh`: yedi yardımcı komut sahte `systemctl`/`caddy` ve yerel PostgreSQL ile (taşıma, fark yakalama, geri dönüş, gizli bilgi sızmaması…) ve "veritabanı yoksa açılma" koruması gerçek sunucu koduyla — 46 denetim.
 - `kur.sh` Ubuntu 24.04 üzerinde benzetimle baştan sona çalıştırıldı (paket kurulumları ve `systemctl` sahte; PostgreSQL gerçek: rol, veritabanı, parolalı ve şifreli bağlantı, ikinci çalıştırmada ayarların korunması).
 - **Denenmeyenler (ancak gerçek sunucuda görülür):** gerçek paket kurulumları (PGDG, NodeSource, Caddy), systemd hizmet ve zamanlayıcıları, Caddy'nin ayarı kabul etmesi, HTTPS sertifikası, WebSocket, güvenlik duvarı, Neon'dan kopya alma.
+
+## Bölüm açma ve kapama (v10.21)
+
+Uygulamaya yeni sürüm göndermeden, tek komutla değişir; oyun sunucusu birkaç saniyede yeniden başlar (süren maçlar kaydedilir, kaldığı yerden devam eder).
+
+| Ne | Komut | Ayarsızken |
+|---|---|---|
+| Kıraathaneyi aç | `dongu-ayar KIRAATHANE 1` | kapalı ("Yakında") |
+| Kıraathaneyi yeniden kapat | `dongu-ayar KIRAATHANE 0` | |
+| Altın girişli masaları kapat | `dongu-ayar ALTIN_MASA 0` | açık |
+| Altın girişli masaları yeniden aç | `dongu-ayar ALTIN_MASA 1` | |
+

@@ -200,7 +200,7 @@ function summary(id, cb) { // rozet için: gelen istek sayısı + okunmamış me
 function brief(p) { return { id: p.id, name: p.name, avatar: Accounts.cleanAvatar(p.avatar), level: Accounts.levelOf(p.xp || 0).level }; }
 function briefs(ids, cb) { var out = {}, left = ids.length; if (!left) return cb(null, out); ids.forEach(function (id) { Accounts.get(id, function (e, p) { if (!e && p) out[id] = brief(p); if (--left === 0) cb(null, out); }); }); }
 function other(rel, me) { return rel.a === me ? rel.b : rel.a; }
-function venueOf(id) { var V = null; try { V = require('./venues.js'); } catch (e) {} return V && V.briefOf ? V.briefOf(id) : null; } // v10.06 (K151): arkadaşın kıraathanesi (ad, seviye) — yoksa null
+function venueOf(id) { if (!require('./economy.js').CONFIG.features.kiraathane) return undefined; /* v10.21 (K222) */ var V = null; try { V = require('./venues.js'); } catch (e) {} return V && V.briefOf ? V.briefOf(id) : null; } // v10.06 (K151): arkadaşın kıraathanesi (ad, seviye) — yoksa null
 function relState(rel, me) { if (!rel) return 'none'; if (rel.state === 'friends') return 'friends'; return rel.by === me ? 'out' : 'in'; }
 
 // ---------- işlemler ----------

@@ -33,7 +33,7 @@ function start(body, cb) {
   var out = null;
   Accounts.grant(acc(body), function (p) {
     var now = Date.now(), s = Economy.adSummary(p, now);
-    if (s.left <= 0) throw new Error('Bugünkü reklam hakkın bitti; yarın (03.00) yenilenir.');
+    if (s.left <= 0) throw new Error('Bugünkü reklam hakkın bitti; yeni gün başlayınca yenilenir.');
     if (s.waitMs > 0) throw new Error('Bir sonraki reklam için ' + Math.ceil(s.waitMs / 1000) + ' sn bekle.');
     p.adNonce = { v: crypto.randomBytes(12).toString('hex'), at: now }; out = { nonce: p.adNonce.v, ssv: SSV_ON };
     return out;
@@ -50,7 +50,7 @@ function claim(body, cb) {
     if (SSV_ON) { res = { pending: true }; return res; }                             // ödülü Google'ın bildirimi işler; uygulama bekler
     if (now - n.at < MIN_MS) throw new Error('Reklam bitmeden ödül alınamaz.');
     if (now - n.at > MAX_MS) throw new Error('Bu reklam oturumunun süresi doldu; yeniden dene.');
-    var r = Economy.adReward(p, now); if (!r) throw new Error('Bugünkü reklam hakkın bitti; yarın (03.00) yenilenir.');
+    var r = Economy.adReward(p, now); if (!r) throw new Error('Bugünkü reklam hakkın bitti; yeni gün başlayınca yenilenir.');
     n.done = true; n.gold = r.gold; res = { ok: true, gold: r.gold };
     return res;
   }, function (e, o, view) { if (e) return cb(e); if (res.ok && !res.already) { stats.claim++; console.log('reklam ödülü: ' + body.id + ' +' + res.gold + ' altın (uygulama bildirimi)'); } cb(null, Object.assign({ player: view }, res)); });

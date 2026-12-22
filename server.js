@@ -143,6 +143,7 @@ var TURN_MS = parseInt(process.env.TURN_MS) || 30000; var DISC_GRACE_MS = parseI
 var REMATCH_WAIT = parseInt(process.env.REMATCH_WAIT) || 60000; // v9.76 "Bu masayla devam et": maç sonunda oy süresi
 var ROOM_GRACE_MS = parseInt(process.env.ROOM_GRACE_MS) || 10 * 60 * 1000; // v9.75: arkadaş odasında (başlamadan) bütün insanların bağlantısı kopsa da oda bu süre yaşar — kurucu kodu paylaşmak için uygulamadan çıkınca oda silinmesin
 var NEXT_DELAY = parseInt(process.env.NEXT_DELAY) || 12000; // el bitince sonraki el kendiliğinden (ms); oda sahibi / hızlı masada herkes daha erken başlatabilir
+Economy.CONFIG.features.kiraathane = process.env.KIRAATHANE === '1'; Economy.CONFIG.features.altinMasa = process.env.ALTIN_MASA !== '0'; // v10.21 (K222): açık/kapalı bölümler (Economy tek örnek: venues, social, accounts da bunu görür)
 var ALLOW_LOCKED_STAKES = process.env.ALLOW_LOCKED_STAKES === '1'; // Usta / Efsane masaları (100 bin+) bayrakla açılır
 var ADMIN_KEY = process.env.ADMIN_KEY || ''; // v10.00 (K133): şikâyet inceleme sayfası anahtarı (Render → Environment); tanımsızsa sayfa yok (404)
 // v10.07 (K164): /yonetim/oyuncular — oyuncu ara; altın ekle/çıkar, seviye ver, karakter/skin/kullanım hediye et. Her işlem oyuncunun kaydına (adminLog) ve Render günlüğüne yazılır;
@@ -406,7 +407,7 @@ function sanitizeSeat(r, s) { // koltuğun skin bilgisi hesaptan: Masa Giriş Sk
     s.skins = Accounts.introCount(p); s.actions = Accounts.ownedActions(p); // v9.91 (K116)
     s.skinsOff = !!(p.prefs && p.prefs.skins === false); s.realHands = (p.stats && p.stats.real) || 0; // v10.12 (K181): skinler kapalı (P3) / yeni oyuncu koruması (P5)
     s.intros = INTRO_IDS.filter(function (x) { return Accounts.ownsIntro(p, x); }); // v10.06 (K159): istenildiği an kullanılabilen Masa Giriş Skinleri
-    var vn = Venues.ofOwner(p.id); s.prof = { id: p.id, level: Accounts.levelOf(p.xp).level, matches: (p.stats && p.stats.matches) || 0, wins: (p.stats && p.stats.wins) || 0, owned: (p.owned || []).length, venue: vn ? vn.name : null, venueTier: vn ? vn.tier : null, arenas: Economy.CONFIG.arenas.filter(function (a) { return Economy.arenaOpen(p, a.theme); }).length, lp: Economy.leaguePoints(p, Date.now()), badges: (p.badges || []).slice(-3) }; // badges (v10.09, K174): lig rozetleri // v9.74 profil kartı (v9.86: açık mekân sayısı · v9.87: bu sezonun Döngü Puanı)
+    var vn = Economy.CONFIG.features.kiraathane ? Venues.ofOwner(p.id) : null; s.prof = { id: p.id, level: Accounts.levelOf(p.xp).level, matches: (p.stats && p.stats.matches) || 0, wins: (p.stats && p.stats.wins) || 0, owned: (p.owned || []).length, venue: vn ? vn.name : null, venueTier: vn ? vn.tier : null, arenas: Economy.CONFIG.arenas.filter(function (a) { return Economy.arenaOpen(p, a.theme); }).length, lp: Economy.leaguePoints(p, Date.now()), badges: (p.badges || []).slice(-3) }; // badges (v10.09, K174): lig rozetleri // v9.74 profil kartı (v9.86: açık mekân sayısı · v9.87: bu sezonun Döngü Puanı)
     s.venue = vn ? { code: vn.code, name: vn.name, tier: vn.tier, tierName: Economy.venueTier(vn.tier).name } : null; // v9.76 ev sahibi kartı için
     if (Accounts.ensureSkinGift(p)) Accounts.grant(s.acc, function (q) { Accounts.ensureSkinGift(q); return {}; }); // v9.86: yazma hesap kilidi altında (eşzamanlı ödülü silmesin)
     s.free = Object.assign({}, p.freeSkins || {}); // ücretsiz başlangıç hakları (Çaktırmadan Bak + Masa Giriş Skini denemesi); kullanımda hesaptan düşer
@@ -537,6 +538,7 @@ function rewardIfOver(r) {
   if (g.finished) settleLeagueForRoom(r, now); // v9.87: el ödülünden sonra (aynı hesabın yazmaları hesap kilidiyle sırayla)
 }
 function pickHostVenue(r) {
+  if (!Economy.CONFIG.features.kiraathane) return null; // v10.21 (K222)
   if (r.venue) { var v = Venues.ofCode(r.venue.code); if (!v) return null; // v9.78 (B05): sahibi kendi kıraathane masasında oturuyorsa koltuğu işaretlenir → sahibine "Kıraathaneme git", diğerlerine "Ziyaret et"
     var os = null; for (var k = 0; k < 4; k++) { var sk = r.seats[k]; if (sk && !sk.bot && sk.acc && sk.acc.id === v.ownerId) { os = k; break; } }
     return { seat: os, code: v.code, name: v.name, tier: v.tier, tierName: Economy.venueTier(v.tier).name, owner: v.ownerName || null }; }
@@ -933,7 +935,7 @@ var server = http.createServer(function (req, res) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     res.end(JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: ANDROID_SHA256 } }], null, 1)); return;
   }
-  if (url === '/durum') { Accounts.count(function (n) { Accounts.matchCounts(function (mc) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Döngü sunucusu çalışıyor. Sürüm: v10.20. Ekonomi: ' + Economy.CONFIG.version + '. Mekânlar: ' + QUICK_THEMES.join(', ') + '. Odalar: ' + Object.keys(rooms).length + ' (kayıttan dönen ' + restoredN + ')' + '. Sosyal: ' + (Social ? Social.VERSION + ' (çevrim içi ' + Social.onlineCount() + ')' : 'kapalı') + '. Hesap deposu: ' + Accounts.modeName() + ', oyuncu: ' + n + '. Kayıt: ' + mc.hands + ' el / ' + mc.matches + ' maç' + '. Süreler: hazırlık ' + Math.round(PREP_FIRST_MS / 1000) + '/' + Math.round(PREP_MS / 1000) + ' sn, hamle ' + Math.round(TURN_MS / 1000) + ' sn (ilk hamle +' + Math.round(FIRST_TURN_EXTRA_MS / 1000) + ')' + (Accounts.lastWipe() ? '. Sıfırlama: ' + Accounts.lastWipe() + ' (yapıldı)' : '') + durumEk() + (PKG_STATUS ? '. ' + PKG_STATUS : '')); }); }); return; }
+  if (url === '/durum') { Accounts.count(function (n) { Accounts.matchCounts(function (mc) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Döngü sunucusu çalışıyor. Sürüm: v10.21. Ekonomi: ' + Economy.CONFIG.version + '. Mekânlar: ' + QUICK_THEMES.join(', ') + '. Odalar: ' + Object.keys(rooms).length + ' (kayıttan dönen ' + restoredN + ')' + '. Sosyal: ' + (Social ? Social.VERSION + ' (çevrim içi ' + Social.onlineCount() + ')' : 'kapalı') + '. Hesap deposu: ' + Accounts.modeName() + ', oyuncu: ' + n + '. Kayıt: ' + mc.hands + ' el / ' + mc.matches + ' maç' + '. Süreler: hazırlık ' + Math.round(PREP_FIRST_MS / 1000) + '/' + Math.round(PREP_MS / 1000) + ' sn, hamle ' + Math.round(TURN_MS / 1000) + ' sn (ilk hamle +' + Math.round(FIRST_TURN_EXTRA_MS / 1000) + ')' + (Accounts.lastWipe() ? '. Sıfırlama: ' + Accounts.lastWipe() + ' (yapıldı)' : '') + durumEk() + (PKG_STATUS ? '. ' + PKG_STATUS : '')); }); }); return; }
   if (url === '/yonetim/sikayetler' || url === '/yonetim/sikayet-kapat' || url === '/yonetim/hesap-sil' || url === '/yonetim/satinalmalar' || url === '/yonetim/iade-tara' || url === '/yonetim/oyuncular' || url === '/yonetim/oyuncu-islem') { // v10.00 (K133): basit, anahtarlı şikâyet inceleme sayfası (yalnız ADMIN_KEY tanımlıysa); v10.01: kapatırken uyarı, kimlikle hesap silme (e-posta talepleri)
     var qs = {}; (req.url.split('?')[1] || '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) qs[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); });
     if (!ADMIN_KEY || !qs.key || qs.key !== ADMIN_KEY || !Social) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('bulunamadı'); return; }
@@ -1043,6 +1045,7 @@ function handle(ws, me, m) {
     var th = m.settings && (m.settings.totalHands === 1 || m.settings.totalHands === 6) ? m.settings.totalHands : 12;
     var wantTheme = m.settings && ALL_THEMES.indexOf(m.settings.theme) >= 0 ? m.settings.theme : null; // oda = mekân: istenen mekândaki bekleyen masaya oturur
     var stake = Economy.stakeOf(m.settings && m.settings.stake), entry = stake.entry * th; // kişi başı toplam giriş (maç için)
+    if (stake.entry && !Economy.CONFIG.features.altinMasa) throw new Error('Altın girişli masalar şu an kapalı; Sosyal masada oynayabilirsin.'); // v10.21 (K222)
     if (stake.locked && !ALLOW_LOCKED_STAKES) throw new Error(stake.name + ' masası henüz açık değil.');
     var qs = { name: (m.name || 'Oyuncu').slice(0, 14), avatar: m.avatar || null, skins: m.skins || 0, bot: false, token: token(), ws: ws, acc: accOf(m) };
     var seatQuick = function () {
@@ -1092,7 +1095,7 @@ function handle(ws, me, m) {
     // yeniden bağlanma
     var back = -1;
     if (m.token) r.seats.forEach(function (s, i) { if (s && s.token === m.token) back = i; });
-    if (back >= 0 && r.seats[back].left && r.settings.entry && r.g && !r.g.finished) throw new Error('Bu maçtan çıktın; bahisli masaya geri dönülemez.');
+    if (back >= 0 && r.seats[back].left && r.settings.entry && r.g && !r.g.finished) throw new Error('Bu maçtan çıktın; altın girişli masaya geri dönülemez.');
     if (back >= 0) {
       var old = r.seats[back].ws;
       if (old && old !== ws && old.readyState === 1) { send(old, { t: 'takeover' }); if (old._me) { old._me.room = null; old._me.seat = -1; } try { old.close(); } catch (e) {} log(r, r.seats[back].name + ': koltuk yeni bağlantıya devredildi (aynı hesap başka sekme/cihaz)'); } // tek etkin bağlantı: son açılan kazanır
@@ -1106,6 +1109,7 @@ function handle(ws, me, m) {
     broadcastRoom(r); log(r, s.name + ' katıldı');
     return;
   }
+  if ((m.t === 'vjoin' || m.t === 'vsit') && !Economy.CONFIG.features.kiraathane) throw new Error('Kıraathane yakında açılacak.'); // v10.21 (K222)
   if (m.t === 'vjoin') { // kıraathaneye gir (sosyal salon)
     var vv = Venues.ofCode(m.code); if (!vv) throw new Error('Kıraathane bulunamadı.');
     venueLeave(me); me.venue = vv.code; me.cid = me.cid || ('c' + (cidSeq++));

@@ -98,3 +98,10 @@ v10.12 (K181–K182): **Skinler ayarı** (oyuncu tercihi `prefs.skins`, /api/me;
 Türkiye'deki sunucu (v10.20): oyun kendi sunucumuzda (Ubuntu + PostgreSQL + Caddy, hepsi tek makinede, Türkiye'de) çalışacak biçimde hazırlandı; kurulum ve işletme komutları `sunucu/` klasöründedir
 (`sunucu/README.md`: tek satırlık kurulum, alan adı, eski veritabanından taşıma, Google anahtarı, yedek, kendiliğinden güncelleme). Bu sunucuda `ADS_OFF=1`, `TZ=UTC` ve `DB_REQUIRED=1` ayarlıdır; oyun paketi her açılışta zip'lerden yeniden çıkarılır. `DB_REQUIRED=1`: veritabanına ulaşılamazsa sunucu dosya deposuna geçmez, dinlemeye başlamadan kapanır (hizmet yöneticisi yeniden dener); tanımlı değilse eski davranış sürer (dosya deposuna düşer).
 Render + Neon kurulumu taşıma tamamlanana kadar çalışmaya devam eder; sunucu kodu ikisinde de aynıdır.
+
+Kapalı bölümler ve yerel saat (v10.21, 22 Aralık 2026, kullanıcı kararı): `Economy.CONFIG.features` = `{ kiraathane: false, altinMasa: true }`; sunucu açılışta ortam değişkeniyle değiştirir ve oyuncuya hesap bilgisinde (`/api/me` → `features`) bildirir. Uygulamaya yeni sürüm göndermek gerekmez.
+- `KIRAATHANE=1` → kıraathane açılır. Ayarsızken kapalıdır: lobide "Yakında" düğmesi ve bilgi penceresi; `/api/venue/*`, `vjoin`, `vsit` "Kıraathane yakında açılacak." der; ev sahibi kartı, ziyaret düğmeleri, yardım sekmesi görünmez. Kayıtlar (`venues`) silinmez; açılınca kaldığı yerden sürer. Hesap silme kıraathane kaydını da siler.
+- `ALTIN_MASA=0` → altın girişli masalar kapanır (yalnız Sosyal masa; sunucu da reddeder). Ayarsızken açıktır.
+- Günlük / haftalık / sezon yenilenme saatleri 00.00 UTC'dir; ekranda oyuncunun kendi saatiyle yazılır (Türkiye 03.00, New York 7:00 PM).
+- Metinlerde "bahisli" sözcüğü kalktı ("altın girişli"); gizli botlu masada "insan / gerçek oyuncu" yazan yerler "oyuncu / çevrim içi el" oldu (yanıltıcı ifade olmasın).
+

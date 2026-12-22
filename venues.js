@@ -201,6 +201,7 @@ function listPublic(limit) { return Object.keys(mem).map(function (k) { return m
 // HTTP uçları: POST /api/venue/<işlem>, gövde: {id, token, ...}
 function handleHttp(url, body, cb) {
   if (url.indexOf('/api/venue/') !== 0) return false;
+  if (!Economy.CONFIG.features.kiraathane) { cb(new Error('Kıraathane yakında açılacak.')); return true; } // v10.21 (K222): kayıtlar durur, uçlar kapalı
   var op = url.slice('/api/venue/'.length), now = Date.now();
   Accounts.withLock(body && body.id, function (release) { // v9.86: oyuncu kaydı hesap kilidi altında okunup yazılır (eşzamanlı ödül yazımı silinmesin)
   var cb0 = cb; cb = function (e, out) { release(); cb0(e, out); };
