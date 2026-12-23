@@ -11,6 +11,8 @@
 //        GP_API_BASE, GP_TOKEN_URL (yalnız test). Hizmet hesabı tanımlı değilse satın alma kapalıdır (uygulamada "mağaza hazır değil").
 // DİKKAT: iç test ve lisans testçisi satın almaları "deneme" olarak gelir; bu dönemde IAP_SANDBOX_OK=1 olmalı, herkese açık yayında kapatılmalı.
 // iOS (App Store) doğrulaması bu sürümde yok; ayrı sürümde eklenecek.
+// v10.22: satın almadan önce gösterilen ön bilgilendirmenin özeti (sürüm, an, dil, gösterilen fiyat, iki onay) satın almayla birlikte saklanır
+// (Mesafeli Sözleşmeler Yönetmeliği m. 5/6: ispat yükü sağlayıcıda; m. 20: üç yıl saklama). Oyuncu kendi kayıtlarını /api/iap/mine ile görür.
 'use strict';
 var fs = require('fs'), path = require('path'), https = require('https'), http = require('http'), crypto = require('crypto');
 
@@ -22,6 +24,8 @@ var PRODUCTS = {
   baslangic: { name: 'Başlangıç Paketi', gold: 3000, items: ['c_fikret'], once: true, priceHint: '29,99 TL', kind: 'pack', desc: '3.000 altın + Çaycı Fikret (hesap başına bir kez)' }
 }; // v10.15 (3 Kasım 2026, kullanıcı kararı): Karakter Koleksiyonu paketi kaldırıldı; karakterler yalnız oyun içi altınla
 var ORDER = ['baslangic', 'altin_kucuk', 'altin_orta', 'altin_buyuk', 'altin_dev'];
+// Satıcı bilgisi (ön bilgilendirmede zorunlu): şirket sitesinde yayımlanan bilgiyle aynı olmalı; değişirse yalnız burası güncellenir.
+var SELLER = { unvan: 'Orvunda Games Yazılım ve Oyun Teknolojileri Limited Şirketi', adres: 'Barbaros Mah. 75. Yıl Sok. No: 7/1, Merkez / Çanakkale', mersis: '0648188542600001', tel: '0546 814 22 57', eposta: 'info@orvundagames.com' };
 var SANDBOX_OK = !!process.env.IAP_SANDBOX_OK;
 var PKG = process.env.GP_PACKAGE || process.env.ANDROID_PACKAGE || 'app.dongu.okey';
 var GP_API = process.env.GP_API_BASE || 'https://androidpublisher.googleapis.com';
@@ -45,6 +49,7 @@ function init(opts, cb) {
   var timers = function () { if (VOIDED_MS > 0 && playReady() && !init.timer) { init.timer = setInterval(function () { voidedPoll(); }, VOIDED_MS); if (init.timer.unref) init.timer.unref(); var t = setTimeout(function () { voidedPoll(); }, Math.min(VOIDED_MS, 20000)); if (t.unref) t.unref(); } };
   if (DB) return DB.query('CREATE TABLE IF NOT EXISTS purchases (id SERIAL PRIMARY KEY, tx TEXT UNIQUE NOT NULL, player TEXT NOT NULL, product TEXT NOT NULL, store TEXT, price NUMERIC, currency TEXT, at BIGINT NOT NULL, status TEXT NOT NULL DEFAULT \'ok\', raw JSONB)')
     .then(function () { return DB.query('ALTER TABLE purchases ADD COLUMN IF NOT EXISTS alt TEXT'); }) // v10.18: aynı satın almanın ikinci kimliği (v10.20: belirteç özeti)
+    .then(function () { return DB.query('CREATE INDEX IF NOT EXISTS purchases_player ON purchases (player)'); }) // v10.22: "satın almalarım"
     .then(function () { timers(); cb && cb(null, 'postgres'); }).catch(function (e) { DB = null; fileInit(); timers(); cb && cb(e, 'dosya'); });
   fileInit(); timers(); cb && cb(null, 'dosya');
 }
@@ -67,7 +72,22 @@ function setAlt(o, alt, cb) { // var olan kayda ikinci kimliği yaz (sonradan o 
 function record(o, cb) {
   var raw = Object.assign({}, o.raw || {}, { gold: o.gold || 0, items: o.items || [] }); // gerçekte verilen altın/ürünler kayıtta (iade tam bunu geri alır)
   if (DB) return DB.query('INSERT INTO purchases (tx, alt, player, product, store, price, currency, at, status, raw) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (tx) DO NOTHING', [o.tx, o.alt || null, o.player, o.product, o.store || null, o.price == null ? null : o.price, o.currency || null, o.at, 'ok', JSON.stringify(raw)]).then(function () { cb(null); }).catch(cb);
-  o.status = 'ok'; mem.push(o); byTx[o.tx] = o; if (o.alt) byTx[o.alt] = o; appendFile({ tx: o.tx, alt: o.alt || undefined, player: o.player, product: o.product, store: o.store, price: o.price, currency: o.currency, at: o.at, status: 'ok', gold: o.gold || 0, items: o.items || [] }); cb(null);
+  o.status = 'ok'; mem.push(o); byTx[o.tx] = o; if (o.alt) byTx[o.alt] = o; appendFile({ tx: o.tx, alt: o.alt || undefined, player: o.player, product: o.product, store: o.store, price: o.price, currency: o.currency, at: o.at, status: 'ok', gold: o.gold || 0, items: o.items || [], raw: o.raw || undefined }); cb(null);
+}
+function cleanInfo(i) { // v10.22: uygulamanın bildirdiği ön bilgilendirme özeti; biçimi bozuksa hiç kaydedilmez (satın alma yine işlenir)
+  if (!i || typeof i !== 'object') return null;
+  var at = Number(i.at), mic = Number(i.micros), v = String(i.v || '').replace(/[^\w.\-]/g, '').slice(0, 10);
+  if (!v || !(at > 1.6e12 && at < now() + 86400000)) return null;
+  var o = { v: v, at: Math.round(at), lang: i.lang === 'en' ? 'en' : 'tr', price: String(i.price || '').replace(/[<>&"'\\]/g, '').slice(0, 24), read: i.read === true, now: i.now === true };
+  if (mic > 0 && mic < 1e12) o.micros = Math.round(mic);
+  if (/^[A-Z]{3}$/.test(String(i.cur || ''))) o.cur = String(i.cur);
+  return o;
+}
+function mine(playerId, cb) { // v10.22: oyuncunun kendi satın almaları (en çok 200): "Satın alma belgelerim" ve "Verilerimi indir"
+  var view = function (x0) { var x = row(Object.assign({}, x0)), P = PRODUCTS[x.product] || {}, raw = x.raw || {};
+    return { tx: x.tx, product: x.product, name: raw.name || P.name || x.product, desc: raw.desc || P.desc || '', gold: x.gold != null ? x.gold : (P.gold || 0), items: x.items || [], store: x.store || '', price: x.price == null ? null : Number(x.price), currency: x.currency || null, at: x.at, status: x.status || 'ok', info: raw.info || null }; };
+  if (DB) return DB.query('SELECT ' + COLS + ' FROM purchases WHERE player=$1 ORDER BY at DESC LIMIT 200', [playerId]).then(function (r) { cb(null, r.rows.map(view)); }).catch(cb);
+  cb(null, mem.filter(function (o) { return o.player === playerId; }).sort(function (a, b) { return b.at - a.at; }).slice(0, 200).map(view));
 }
 function markRefund(tx, cb) {
   if (DB) return DB.query("UPDATE purchases SET status='refunded' WHERE tx=$1", [tx]).then(function () { cb(null); }).catch(cb);
@@ -96,7 +116,7 @@ function credit(playerId, productId, tx, meta, cb) {
             p.coins = (p.coins || 0) + gold; (P.items || []).forEach(function (it) { if (p.owned.indexOf(it) < 0) { p.owned.push(it); given.push(it); } });
             p.iap[productId] = (p.iap[productId] || 0) + 1; p.iapGold = (p.iapGold || 0) + gold;
             Accounts.save(p, function (e3) { if (e3) { release(); return done(e3); }
-              var o = { tx: tx, alt: alt || undefined, player: playerId, product: productId, store: meta.store || '', price: meta.price, currency: meta.currency, at: meta.at > 0 ? meta.at : now(), raw: meta.raw || null, gold: gold, items: given };
+              var o = { tx: tx, alt: alt || undefined, player: playerId, product: productId, store: meta.store || '', price: meta.price, currency: meta.currency, at: meta.at > 0 ? meta.at : now(), raw: Object.assign({ name: P.name, desc: P.desc }, meta.raw || {}), gold: gold, items: given }; // v10.22: ürünün satıldığı günkü adı ve içeriği de kayıtta (belge sonradan değişmesin)
               record(o, function (e4) { release(); if (e4) return done(e4); console.log('satın alma: ' + playerId + ' ' + productId + ' (' + tx + ') +' + gold + ' altın' + (given.length ? ' + ' + given.join(',') : '')); done(null, { ok: true, tx: tx, product: productId, gold: gold, items: given, player: Accounts.publicView(p) }); }); });
           });
         });
@@ -160,7 +180,7 @@ function gpPath(product, token, verb) { return '/androidpublisher/v3/application
 function tokenAlt(token) { return 'gpt:' + crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 40); }
 // Bir Google Play satın almasını doğrula ve hesaba işle. Sonuç: { state, finish } — state: ok | dup | pending | cancelled | invalid | sandbox | foreign | unknown;
 // finish: uygulama bu satın almayı Google Play'de tüketsin mi (yalnız hesaba işlenmiş satın almalarda).
-function playVerify(playerId, product, token, cb) {
+function playVerify(playerId, product, token, info, cb) { // info: cleanInfo sonucu ya da null
   if (!PRODUCTS[product]) return cb(null, { state: 'unknown', finish: false });
   if (typeof token !== 'string' || token.length < 16 || token.length > 4000 || /[^A-Za-z0-9._~:+\/=\-]/.test(token)) return cb(null, { state: 'invalid', finish: false });
   var alt = tokenAlt(token);
@@ -179,7 +199,7 @@ function playVerify(playerId, product, token, cb) {
       if (owner && owner !== playerId) return cb(null, { state: 'foreign', finish: false }); // başka hesabın satın alması
       if (Number(p.quantity) > 1) console.log('satın alma: çoklu adet (' + p.quantity + ') bir kez işlendi: ' + playerId + ' ' + product);
       var tx = p.orderId ? String(p.orderId) : alt, at = parseInt(p.purchaseTimeMillis, 10) || 0;
-      credit(playerId, product, tx, { store: 'PLAY_STORE', at: at, alt: alt, raw: { via: 'play', env: test ? 'test' : 'prod', region: p.regionCode || undefined } }, function (e3, r) {
+      credit(playerId, product, tx, { store: 'PLAY_STORE', at: at, alt: alt, price: info && info.micros ? info.micros / 1e6 : null, currency: info && info.cur || null, raw: { via: 'play', env: test ? 'test' : 'prod', region: p.regionCode || undefined, info: info || undefined } }, function (e3, r) { // v10.22: tutar uygulamanın mağazadan okuduğu fiyattır (Google bu sorguda tutar vermez); muhasebe için Play Console raporu esastır
         if (e3) return cb(e3);
         var out = r.dup ? { state: 'dup', finish: true } : { state: 'ok', finish: true, gold: r.gold, items: r.items };
         if (Number(p.consumptionState) === 1) return cb(null, out);
@@ -188,7 +208,7 @@ function playVerify(playerId, product, token, cb) {
     });
   });
 }
-// Uygulamanın eşitleme çağrısı: purchases = [{ store: 'play', product, token }]. Hesaba işlenmemiş olanlar doğrulanıp işlenir.
+// Uygulamanın eşitleme çağrısı: purchases = [{ store: 'play', product, token, info }]. Hesaba işlenmemiş olanlar doğrulanıp işlenir.
 var RATE = {}, RATE_N = 40, RATE_MS = 10 * 60000; // oyuncu başına 10 dakikada en çok 40 doğrulama (Google kotası ve kötüye kullanım)
 function limited(playerId, n) { var t = now(), r = RATE[playerId]; if (!r || t - r.t > RATE_MS) r = RATE[playerId] = { t: t, n: 0 }; if (r.n + n > RATE_N) return true; r.n += n; return false; }
 function sync(playerId, purchases, cb) {
@@ -201,7 +221,7 @@ function sync(playerId, purchases, cb) {
     if (i >= list.length) return cb(null, { credited: credited, finish: finish, results: results });
     var it = list[i++], product = String(it.product || ''), store = String(it.store || 'play');
     if (store !== 'play') { results.push({ product: product, state: 'unsupported' }); return next(); }
-    playVerify(playerId, product, it.token, function (e, r) {
+    playVerify(playerId, product, it.token, cleanInfo(it.info), function (e, r) {
       if (e) { console.log('satın alma doğrulanamadı: ' + playerId + ' ' + product + ': ' + e.message); results.push({ product: product, state: 'error' }); return next(); }
       if (r.finish) finish.push(it.token);
       if (r.state === 'ok') credited.push({ product: product, gold: r.gold, items: r.items });
@@ -238,4 +258,4 @@ function list(cb) {
 }
 function store() { return { play: playReady(), sandbox: SANDBOX_OK }; } // uygulamaya verilen özet (iç ayrıntı yok)
 function configured() { return { play: playReady(), sandbox: SANDBOX_OK, pkg: PKG, voidedMs: VOIDED_MS, voidedOk: VOIDED.ok, voidedErr: VOIDED.err, refunds: VOIDED.n }; }
-module.exports = { PRODUCTS: PRODUCTS, products: products, init: init, credit: credit, refund: refund, sync: sync, voidedPoll: voidedPoll, list: list, store: store, configured: configured };
+module.exports = { PRODUCTS: PRODUCTS, products: products, init: init, credit: credit, refund: refund, sync: sync, voidedPoll: voidedPoll, list: list, mine: mine, SELLER: SELLER, store: store, configured: configured };

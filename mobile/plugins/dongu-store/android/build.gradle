@@ -32,4 +32,5 @@ dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.appcompat:appcompat:${appCompatVersion}"
     implementation 'com.android.billingclient:billing:8.0.0'
+    implementation 'com.google.android.play:review:2.0.2' // v10.22: Google Play'in puan verme penceresi
 }

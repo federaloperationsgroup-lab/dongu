@@ -21,10 +21,19 @@ if [ $# -gt 0 ]; then SITE=$(printf '%s, ' "$@"); SITE=${SITE%, }; else SITE=":8
 TMP=$(mktemp)
 cat > "$TMP" <<CADDY
 # Döngü — dongu-alan tarafından yazıldı; elle düzenlemeyin (komut yeniden çalıştırılınca üzerine yazılır).
-# Erişim günlüğü tutulmaz (log yönergesi yok): oyuncuların IP adresi ve istekleri diske yazılmaz.
+# Erişim günlüğü tutulmaz: oyuncuların IP adresi ve istekleri diske yazılmaz. Aşağıdaki "log" bölümü yalnız web sunucusunun kendi hata
+# iletileri içindir; Caddy hata iletisine isteğin bütününü (IP adresi, başlıklar) ekler, o bölüm silinir (v10.22).
 {
 	servers {
 		protocols h1 h2
+	}
+	log {
+		format filter {
+			wrap console
+			fields {
+				request delete
+			}
+		}
 	}
 }
 

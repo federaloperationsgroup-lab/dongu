@@ -190,6 +190,7 @@ function me(body, cb) {
     var changed = ensureSkinGift(p); // eski hesaplar da ilk girişte bir kez alır (yalnız bir kerelik hak; alımlar değişmez)
     if (!p.charMig) { p.charMig = 1; changed = true; Economy.CONFIG.characters.forEach(function (c) { var i = p.owned.indexOf(c.id); if (i >= 0) p.owned.splice(i, 1); }); } // v9.88 geçişi (bir kez): özel karakterler ücretsiz dönemde dolaba 0 altınla girmişti; artık satın alınır (altın + seviye). Giyiliyse cleanCosmetics kendi karaktere döndürür.
     var hadArenas = !!p.arenas; if (Economy.syncArenas(p).length || !hadArenas) changed = true; // v9.86: koşulu sağlanan mekânlar hesaba yazılır (eski hesap: ilk girişte)
+    if (Date.now() - (p.lastSeen || 0) > 12 * 3600000) changed = true; // v10.22: giriş tarihi (en çok 12 saatte bir) yazılır; girilmeyen hesabın süresi buna göre hesaplanır
     if (body.consent) { var cs = cleanConsent(body.consent); if (cs && (!p.consent || p.consent.v !== cs.v)) { p.consent = cs; changed = true; } } // v10.01: yasal metin onayı (sürüm değişince yeniden alınır)
     if (body.ackNotices && p.notices && p.notices.length) { p.notices = []; changed = true; } // v10.01: yönetici uyarıları görüldü
     if (body.prefs && typeof body.prefs === 'object' && typeof body.prefs.skins === 'boolean') { p.prefs = p.prefs || {}; if (p.prefs.skins !== body.prefs.skins) { p.prefs.skins = body.prefs.skins; changed = true; } } // v10.12 (K181, denge P3): Skinler açık/kapalı — oyuncunun kendi tercihi, hesapta
@@ -281,6 +282,8 @@ function recoveryRotate(body, cb) { // POST /api/recovery/rotate {id, token} →
   });
 }
 var recTries = {}, REC_WINDOW = 600000, REC_MAX = parseInt(process.env.RECOVER_MAX) || 8;
+function sweepTries(at) { var t = at || Date.now(), n = 0; Object.keys(recTries).forEach(function (k) { recTries[k] = recTries[k].filter(function (x) { return t - x < REC_WINDOW; }); if (!recTries[k].length) { delete recTries[k]; n++; } }); return n; } // v10.22: IP adresi yalnız deneme sınırı için bellekte durur; 10 dakikası dolan kayıt kendiliğinden silinir (diske hiç yazılmaz)
+setInterval(function () { sweepTries(); }, 60000).unref();
 function clientIp(req) { var f = req && req.headers && (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']); if (f) return String(f).split(',')[0].trim(); return (req && req.socket && req.socket.remoteAddress) || '?'; }
 function recover(body, cb, req) { // POST /api/recover {code} → {id, token, player}
   var ip = clientIp(req), now = Date.now(); if (Object.keys(recTries).length > 5000) recTries = {};
@@ -292,7 +295,7 @@ function recover(body, cb, req) { // POST /api/recover {code} → {id, token, pl
     if (!hit || hit.bot) return cb(new Error('Bu kodla bir hesap bulunamadı. Kodu kontrol et.'));
     withLock(hit.id, function (release) { get(hit.id, function (e2, p) {
       if (e2 || !p || p.rec !== code) { release(); return cb(e2 || new Error('Bu kodla bir hesap bulunamadı. Kodu kontrol et.')); }
-      recTries[ip] = []; p.recUsed = (p.recUsed || 0) + 1; p.recUsedAt = now;
+      delete recTries[ip]; p.recUsed = (p.recUsed || 0) + 1; p.recUsedAt = now;
       put(p, function (e3) { release(); if (e3) return cb(e3); console.log('hesap kurtarma: ' + p.id + ' (' + p.recUsed + '. kez)'); cb(null, { id: p.id, token: p.token, player: publicView(p) }); }); }); });
   });
 }
@@ -357,6 +360,11 @@ function adminEdit(id, fn, cb) { // kimlikle (token istemeden) kilit altında ok
       put(p, function (e2) { release(); cb(e2, out, p); });
     });
   });
+}
+function inactiveIds(days, paidDays, limit, cb) { // v10.22: days gündür girilmeyen hesaplar (satın alma yapılmış hesapta paidDays); gizli botlar hariç
+  var t = Date.now(), t1 = t - days * 86400000, t2 = t - paidDays * 86400000;
+  if (DB) return DB.query("SELECT id FROM players WHERE (data->>'bot') IS DISTINCT FROM 'true' AND updated < to_timestamp($1::double precision / 1000) AND (COALESCE(data->'iap', '{}'::jsonb) = '{}'::jsonb OR updated < to_timestamp($2::double precision / 1000)) ORDER BY updated LIMIT $3", [t1, t2, limit]).then(function (r) { cb(null, r.rows.map(function (x) { return x.id; })); }).catch(function (e) { cb(e, []); });
+  cb(null, Object.keys(mem).map(function (k) { return mem[k]; }).filter(function (p) { var s = p && (p.lastSeen || p.created) || 0; return p && !p.bot && s > 0 && s < (p.iap && Object.keys(p.iap).length ? t2 : t1); }).sort(function (a, b) { return a.lastSeen - b.lastSeen; }).slice(0, limit).map(function (p) { return p.id; }));
 }
 function catalogItem(id) { return (catalog && catalog[id]) || null; }
 function catalogList() { return Object.keys(catalog || {}).map(function (k) { return catalog[k]; }); }
@@ -453,6 +461,15 @@ function logMatch(rec, cb) {
   if (DB) { DB.query('INSERT INTO match_log (data) VALUES ($1)', [JSON.stringify(rec)]).then(function () { cb && cb(null); }).catch(function (e) { cb && cb(e); }); return; }
   try { fs.mkdirSync(path.dirname(MLOG), { recursive: true }); fs.appendFile(MLOG, JSON.stringify(rec) + '\n', function (e) { cb && cb(e || null); }); } catch (e) { cb && cb(e); }
 }
+// v10.22: eski kayıtlardaki kazanan adı ("Ali bitirdi — …") ve oda kodu bir kez temizlenir; ölçüm kayıtları böylece kimseyle ilişkilendirilemez
+function scrubMatchLog(cb) {
+  cb = cb || function () {};
+  metaGet('mac_kaydi_anonim', function (e, done) { if (e || done) return cb(e || null, 0);
+    var fin = function (n) { metaSet('mac_kaydi_anonim', new Date().toISOString(), function () { if (n) console.log('ölçüm kayıtları anonimleştirildi: ' + n + ' satır'); cb(null, n); }); };
+    if (DB) return DB.query("UPDATE match_log SET data = (data - 'code') || CASE WHEN data ? 'finish' THEN jsonb_build_object('finish', regexp_replace(COALESCE(data->>'finish', ''), '^.* — ', '')) ELSE '{}'::jsonb END WHERE data ? 'code' OR data->>'finish' LIKE '% — %'").then(function (r) { fin(r.rowCount || 0); }).catch(function (e2) { console.log('ölçüm kayıtları anonimleştirilemedi: ' + e2.message); cb(e2); });
+    var n = 0, out = []; try { out = fs.readFileSync(MLOG, 'utf8').split('\n').filter(Boolean).map(function (l) { try { var o = JSON.parse(l), f = String(o.finish || ''); if ('code' in o || f.indexOf(' — ') >= 0) { delete o.code; if ('finish' in o) o.finish = f.split(' — ').pop(); n++; } return JSON.stringify(o); } catch (x) { return ''; } }).filter(Boolean); if (n) fs.writeFileSync(MLOG, out.join('\n') + '\n'); } catch (x) {}
+    fin(n); });
+}
 function matchCounts(cb) { // /durum için: el ve maç sayısı
   if (mcountReady) { cb(mcount); return; }
   var fin = function () { mcountReady = true; cb(mcount); };
@@ -511,4 +528,4 @@ function introCount(p) { return Economy.bakCharges(ownedIntroVals(p).length, p.o
 function paidLeft(p, id) { return (p && p.skinUses && p.skinUses[id]) || 0; }
 function usePaidSkin(p, id) { if (!(paidLeft(p, id) > 0)) return false; p.skinUses[id]--; return true; }
 function ownsIntro(p, val) { return ownedIntroVals(p).indexOf(val) >= 0; } // satın alınmış ya da karakter sahipliğiyle açılmış
-module.exports = { get: get, remove: remove, search: search, adminEdit: adminEdit, catalogItem: catalogItem, catalogList: catalogList, /* v10.07 (K164) yönetim */ addNotice: addNotice, CONSENT_V: CONSENT_V, /* v10.01 */ /* v9.93: sosyal modül (ad/görünüm/seviye özeti) */ lastWipe: function () { return lastWipe; }, withLock: withLock, leagueChanged: leagueChanged, leaderboard: leaderboard, logMatch: logMatch, matchCounts: matchCounts, matchSummary: matchSummary, cleanCosmetics: cleanCosmetics, cleanAvatar: cleanAvatar, ensureSkinGift: ensureSkinGift, freeLeft: freeLeft, useFreeSkin: useFreeSkin, skinIds: skinIds, init: init, handleHttp: handleHttp, route: route, save: put, db: function () { return DB; }, auth: auth, ownsIntro: ownsIntro, introCount: introCount, ownedActions: ownedActions, paidLeft: paidLeft, usePaidSkin: usePaidSkin, grant: grant, releaseEscrows: releaseEscrows, levelOf: levelOf, publicView: publicView, Economy: Economy, modeName: function () { return mode; }, count: function (cb) { if (DB) DB.query("SELECT count(*)::int AS n FROM players WHERE (data->>'bot') IS DISTINCT FROM 'true'").then(function (r) { cb(r.rows[0].n); }).catch(function () { cb(-1); }); else cb(Object.keys(mem).filter(function (k) { return mem[k] && !mem[k].bot; }).length); }, /* v10.09 (K171): gizli bot hesapları sayılmaz */ listBots: listBots, metaGet: metaGet, metaSet: metaSet, awardSeasonBadges: awardSeasonBadges };
+module.exports = { get: get, remove: remove, scrubMatchLog: scrubMatchLog, inactiveIds: inactiveIds, sweepTries: sweepTries, recTriesN: function () { return Object.keys(recTries).length; }, /* v10.22 */ search: search, adminEdit: adminEdit, catalogItem: catalogItem, catalogList: catalogList, /* v10.07 (K164) yönetim */ addNotice: addNotice, CONSENT_V: CONSENT_V, /* v10.01 */ /* v9.93: sosyal modül (ad/görünüm/seviye özeti) */ lastWipe: function () { return lastWipe; }, withLock: withLock, leagueChanged: leagueChanged, leaderboard: leaderboard, logMatch: logMatch, matchCounts: matchCounts, matchSummary: matchSummary, cleanCosmetics: cleanCosmetics, cleanAvatar: cleanAvatar, ensureSkinGift: ensureSkinGift, freeLeft: freeLeft, useFreeSkin: useFreeSkin, skinIds: skinIds, init: init, handleHttp: handleHttp, route: route, save: put, db: function () { return DB; }, auth: auth, ownsIntro: ownsIntro, introCount: introCount, ownedActions: ownedActions, paidLeft: paidLeft, usePaidSkin: usePaidSkin, grant: grant, releaseEscrows: releaseEscrows, levelOf: levelOf, publicView: publicView, Economy: Economy, modeName: function () { return mode; }, count: function (cb) { if (DB) DB.query("SELECT count(*)::int AS n FROM players WHERE (data->>'bot') IS DISTINCT FROM 'true'").then(function (r) { cb(r.rows[0].n); }).catch(function () { cb(-1); }); else cb(Object.keys(mem).filter(function (k) { return mem[k] && !mem[k].bot; }).length); }, /* v10.09 (K171): gizli bot hesapları sayılmaz */ listBots: listBots, metaGet: metaGet, metaSet: metaSet, awardSeasonBadges: awardSeasonBadges };

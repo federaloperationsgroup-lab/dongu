@@ -102,12 +102,16 @@ else echo "ayar dosyası zaten var; dokunulmadı"; fi
 say "6/8 Güvenlik duvarı, güncellemeler, günlük saklama süresi"
 for p in $(sshd -T 2>/dev/null | awk '$1=="port"{print $2}'); do ufw allow "$p/tcp" >/dev/null; done   # uzaktan bağlantı (SSH) kapısı açık kalır
 ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp >/dev/null
-ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null
+ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw logging off >/dev/null; ufw --force enable >/dev/null   # güvenlik duvarı bağlanan IP adreslerini günlüğe yazmaz (v10.22)
 systemctl enable --now fail2ban >/dev/null 2>&1 || true
 [ -s /etc/apt/apt.conf.d/20auto-upgrades ] || printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades   # işletim sistemi güvenlik güncellemeleri kendiliğinden kurulur
 install -d /etc/systemd/journald.conf.d
 printf '[Journal]\nMaxRetentionSec=30day\nSystemMaxUse=500M\n' > /etc/systemd/journald.conf.d/dongu.conf   # sunucu günlükleri en çok 30 gün saklanır
 systemctl restart systemd-journald || true
+if [ -d /etc/rsyslog.d ]; then   # oyun ve web sunucusu günlüğünün ikinci kopyası (/var/log/syslog, daha uzun saklanır) tutulmaz; 30 gün kuralı tek yerde geçerli olur (v10.22)
+  printf ':programname, isequal, "dongu" stop\n:programname, isequal, "caddy" stop\n' > /etc/rsyslog.d/10-dongu.conf
+  systemctl try-restart rsyslog >/dev/null 2>&1 || true
+fi
 
 say "7/8 Hizmetler"
 install -d /etc/systemd/system/caddy.service.d

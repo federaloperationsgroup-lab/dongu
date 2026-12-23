@@ -1,5 +1,11 @@
 package app.dongu.store;
 
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+
+import androidx.activity.result.ActivityResult;
+
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
 import com.android.billingclient.api.BillingFlowParams;
@@ -16,8 +22,13 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.play.core.review.ReviewManager;
+import com.google.android.play.core.review.ReviewManagerFactory;
 
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -32,6 +43,9 @@ import java.util.Map;
  *   purchase({ id, account })  → { purchases: [{ id, token, state, orderId, time }] }     ödeme penceresi; state: purchased | pending
  *   pending()                  → { purchases: [...] }                                     tüketilmemiş satın almalar (yarıda kalan / onay bekleyen)
  *   finish({ token })          → {}                                                       sunucu hesaba işledikten sonra tüket (ürün yeniden alınabilir)
+ * v10.22 — mağaza dışı iki küçük iş (ayrı eklenti kurmamak için burada):
+ *   saveText({ name, text, mime }) → {}   telefonun "nereye kaydedilsin" penceresi (izin istemez); oyuncu satın alma belgesini ve verilerini dosya olarak kaydeder
+ *   review()                       → {}   Google Play'in kendi puan verme penceresi; gösterip göstermemeye Google karar verir, sonuç bildirilmez
  * Olay: "purchases" — ödeme penceresi dışında gelen satın alma (bekleyen ödemenin onaylanması).
  *
  * Altını bu eklenti vermez: satın alma belirteci sunucuya gider, sunucu Google Play'e sorup hesaba işler.
@@ -47,6 +61,7 @@ public class DonguStorePlugin extends Plugin implements PurchasesUpdatedListener
     private final List<PluginCall> waitingCalls = new ArrayList<>();
     private boolean connecting = false;
     private PluginCall buyCall;
+    private String pendingText; // dosyaya yazılacak metin; çağrının içinde bırakılmaz (Android arka plana geçen ekranın durumunu saklar, büyük metin uygulamayı kapatırdı)
 
     @Override
     public void load() {
@@ -283,6 +298,74 @@ public class DonguStorePlugin extends Plugin implements PurchasesUpdatedListener
                 if (rc == BillingClient.BillingResponseCode.OK || rc == BillingClient.BillingResponseCode.ITEM_NOT_OWNED) call.resolve(new JSObject());
                 else call.reject(text(r), code(r));
             }));
+    }
+
+    /** Metni oyuncunun seçtiği yere dosya olarak yazar (Storage Access Framework; depolama izni gerekmez). */
+    @PluginMethod
+    public void saveText(final PluginCall call) {
+        String text = call.getString("text", "");
+        if (text == null || text.isEmpty()) {
+            call.reject("metin yok", "bad_args");
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType(call.getString("mime", "text/plain"));
+            i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "dongu.txt"));
+            pendingText = text;
+            call.getData().remove("text");
+            startActivityForResult(call, i, "saveTextResult");
+        } catch (Throwable t) { // dosya penceresi olmayan cihaz
+            pendingText = null;
+            call.reject("Dosya penceresi açılamadı", "unavailable");
+        }
+    }
+
+    @ActivityCallback
+    private void saveTextResult(PluginCall call, ActivityResult result) {
+        String text = pendingText;
+        pendingText = null;
+        if (call == null) return;
+        Uri uri = result.getResultCode() == Activity.RESULT_OK && result.getData() != null ? result.getData().getData() : null;
+        if (uri == null) {
+            call.reject("Vazgeçildi", "cancelled");
+            return;
+        }
+        if (text == null) { // pencere açıkken uygulama kapanıp yeniden açılmış
+            call.reject("Dosya yazılamadı", "write_error");
+            return;
+        }
+        try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) {
+                call.reject("Dosya açılamadı", "write_error");
+                return;
+            }
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+        } catch (Exception e) {
+            call.reject("Dosya yazılamadı", "write_error");
+            return;
+        }
+        call.resolve(new JSObject());
+    }
+
+    /** Google Play'in puan verme penceresini ister. Google'ın kotası dolmuşsa pencere çıkmaz; oyun bunu bilmez ve sormaz. */
+    @PluginMethod
+    public void review(final PluginCall call) {
+        try {
+            final ReviewManager manager = ReviewManagerFactory.create(getContext());
+            manager.requestReviewFlow().addOnCompleteListener(task -> {
+                Activity a = getActivity();
+                if (!task.isSuccessful() || a == null) {
+                    call.resolve(new JSObject());
+                    return;
+                }
+                manager.launchReviewFlow(a, task.getResult()).addOnCompleteListener(done -> call.resolve(new JSObject()));
+            });
+        } catch (Throwable t) { // Google Play'siz cihaz: sessizce geçilir
+            call.resolve(new JSObject());
+        }
     }
 
     private static JSArray toArray(List<Purchase> list) {

@@ -124,8 +124,14 @@ function closeReport(id, warn, cb) { // v10.01: kapatırken isteğe bağlı uyar
 // ---------- v10.01 (K134): saklama süreleri, veri indirme, hesap silme ----------
 var DM_KEEP_DAYS = process.env.DM_KEEP_DAYS != null ? parseFloat(process.env.DM_KEEP_DAYS) : 90, REPORT_KEEP_DAYS = process.env.REPORT_KEEP_DAYS != null ? parseFloat(process.env.REPORT_KEEP_DAYS) : 365;
 var RETENTION_EVERY_MS = parseInt(process.env.RETENTION_EVERY_MS) || 6 * 3600 * 1000;
+var envNum = function (k, d) { var v = parseFloat(process.env[k]); return isFinite(v) && v > 0 ? v : d; };
+var INACTIVE_DAYS = envNum('INACTIVE_DAYS', 730), INACTIVE_PAID_DAYS = Math.max(INACTIVE_DAYS, envNum('INACTIVE_PAID_DAYS', 1825)); // v10.22: 24 ay girilmeyen hesap silinir; satın alma yapılmış hesapta 5 yıl
+function purgeInactive(cb) { // en çok 200 hesap / tarama; her hesap "Hesabımı sil" ile aynı yoldan silinir
+  Accounts.inactiveIds(INACTIVE_DAYS, INACTIVE_PAID_DAYS, 200, function (e, ids) { if (e) { logErr('girilmeyen hesap taraması', e); return cb(0); }
+    var i = 0, n = 0; (function next() { if (i >= ids.length) { if (n) console.log('saklama süresi: uzun süredir girilmeyen ' + n + ' hesap silindi'); return cb(n); } deleteAccount(ids[i++], 'uzun süredir girilmedi', function (e2) { if (!e2) n++; setImmediate(next); }); })(); });
+}
 function retention(cb) { // mesajlar gönderildikten DM_KEEP_DAYS gün, kapanmış şikâyetler kapanıştan REPORT_KEEP_DAYS gün sonra silinir (Gizlilik Politikası m. 5)
-  cb = cb || function () {};
+  var cb0 = cb || function () {}; cb = function (e, o) { purgeInactive(function (n) { if (o) o.accounts = n; cb0(e, o); }); }; // v10.22: mesaj / şikâyet temizliğinden sonra uzun süredir girilmeyen hesaplar
   var tDm = now() - DM_KEEP_DAYS * 86400000, tRep = now() - REPORT_KEEP_DAYS * 86400000, out = { dm: 0, reports: 0 };
   var fin = function () { if (out.dm || out.reports) console.log('saklama süresi: ' + out.dm + ' mesaj, ' + out.reports + ' kapanmış şikâyet silindi'); cb(null, out); };
   if (DB) return DB.query('DELETE FROM dm WHERE at < $1', [tDm]).then(function (r) { out.dm = r.rowCount; return DB.query('DELETE FROM reports WHERE done IS NOT NULL AND done < $1', [tRep]); }).then(function (r) { out.reports = r.rowCount; fin(); }).catch(function (e) { logErr('saklama', e); cb(e, out); });
@@ -137,7 +143,20 @@ function rewriteReports(mapFn, cb) { // dosya modu: şikâyet dosyasını (kapat
     var keep = mapFn(rows.slice()); var lines = keep.map(function (r) { var d = r.done; var o = Object.assign({}, r); delete o.done; var l = JSON.stringify(o); if (d) l += '\n' + JSON.stringify({ kapat: r.id, at: d }); return l; });
     try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(path.join(DATA, 'reports.jsonl'), lines.length ? lines.join('\n') + '\n' : ''); cb(null); } catch (e2) { cb(e2); } });
 }
-function exportAccount(me, cb) { // "Verilerimi indir": hesap kaydı (anahtar hariç), arkadaşlar, engeller, bütün mesajlar
+function myReports(id, cb) { // v10.22: oyuncunun kendi yaptığı şikâyetler (veri indirme)
+  var view = function (r) { var c = typeof r.context === 'string' ? JSON.parse(r.context) : (r.context || {}); return { zaman: parseInt(r.at, 10), kisi: r.target, ad: c.targetName || '', sebep: REASONS[r.reason] || r.reason, not: r.note || '', kapandi: r.done ? parseInt(r.done, 10) : 0 }; };
+  if (DB) return DB.query('SELECT at, target, reason, note, context, done FROM reports WHERE reporter=$1 ORDER BY at DESC LIMIT 500', [id]).then(function (r) { cb(null, r.rows.map(view)); }).catch(cb);
+  listReports(function (e, rows) { cb(e, e ? null : rows.filter(function (r) { return r.reporter === id; }).map(view)); });
+}
+function exportAccount(me, cb0) { // "Verilerimi indir": hesap kaydı (anahtar hariç), arkadaşlar, engeller, bütün mesajlar; v10.22: satın almalar, yaptığı şikâyetler, kıraathane
+  var cb = function (e, out) { if (e) return cb0(e);
+    var Iap = null, V = null; try { Iap = require('./iap.js'); } catch (x) {} try { V = require('./venues.js'); } catch (x) {}
+    try { var ven = V && V.ofOwner ? V.ofOwner(me.id) : null; if (ven) { out.kiraathane = {}; ['name', 'code', 'theme', 'tier', 'reputation', 'kasa', 'uncollected', 'inventory', 'placements', 'visibility', 'stats', 'created'].forEach(function (k) { if (ven[k] !== undefined) out.kiraathane[k] = ven[k]; }); } } catch (x) {} // ev sahipliği sayaçları (başka oyuncuların kimliği geçebilir) dosyaya girmez
+    myReports(me.id, function (e2, reps) { if (e2) return cb0(e2); out.sikayetlerim = reps;
+      if (!Iap || !Iap.mine) { out.satinalmalar = []; return cb0(null, out); }
+      Iap.mine(me.id, function (e3, rows) { if (e3) return cb0(e3);
+        out.satinalmalar = rows.map(function (x) { return { siparis: x.tx, urun: x.name, icerik: x.desc, altin: x.gold, urunler: x.items, magaza: x.store, tutar: x.info && x.info.price || (x.price == null ? null : x.price + ' ' + (x.currency || '')), zaman: x.at, durum: x.status === 'refunded' ? 'iade edildi' : 'teslim edildi', onbilgilendirme: x.info }; });
+        cb0(null, out); }); }); };
   var acc = Object.assign({}, me); delete acc.token; delete acc.rec; // v10.18: kurtarma kodu da anahtar gibi gizlidir, indirilen dosyaya girmez
   listRels(me.id, function (e, rels) { if (e) return cb(e);
     listBlocks(me.id, function (e2, blocks) { if (e2) return cb(e2);
@@ -154,13 +173,14 @@ function deleteAccount(id, why, cb) { // hesap, arkadaşlık/engel, mesajlar ve 
   var step = function (fn) { return new Promise(function (res, rej) { fn(function (e) { if (e) rej(e); else res(); }); }); };
   var pr;
   if (DB) pr = DB.query('DELETE FROM dm WHERE sender=$1 OR recipient=$1', [id]).then(function () { return DB.query('DELETE FROM social_rel WHERE a=$1 OR b=$1', [id]); }).then(function () { return DB.query('DELETE FROM social_block WHERE blocker=$1 OR blocked=$1', [id]); })
+    .then(function () { return DB.query("UPDATE reports SET context = jsonb_set(context::jsonb, '{messages}', (SELECT COALESCE(jsonb_agg(CASE WHEN m->>'from' = $1 THEN jsonb_set(m, '{from}', '\"silindi\"') ELSE m END ORDER BY i), '[]'::jsonb) FROM jsonb_array_elements(context::jsonb->'messages') WITH ORDINALITY AS t(m, i))) WHERE (reporter=$1 OR target=$1) AND jsonb_typeof(context::jsonb->'messages') = 'array'", [id]); }) // v10.22: şikâyete eklenen mesajların göndereni
     .then(function () { return DB.query("UPDATE reports SET reporter = CASE WHEN reporter=$1 THEN 'silindi' ELSE reporter END, target = CASE WHEN target=$1 THEN 'silindi' ELSE target END, context = (context::jsonb || CASE WHEN reporter=$1 THEN '{\"reporterName\":\"silinmiş hesap\"}'::jsonb ELSE '{}'::jsonb END || CASE WHEN target=$1 THEN '{\"targetName\":\"silinmiş hesap\"}'::jsonb ELSE '{}'::jsonb END) WHERE reporter=$1 OR target=$1", [id]); });
   else pr = Promise.resolve().then(function () {
     S.dm.msgs = S.dm.msgs.filter(function (m) { return m.sender !== id && m.recipient !== id; });
     Object.keys(S.rels).forEach(function (k) { var r = S.rels[k]; if (r.a === id || r.b === id) delete S.rels[k]; });
     Object.keys(S.blocks).forEach(function (k) { var p = k.split('|'); if (p[0] === id || p[1] === id) delete S.blocks[k]; });
     dirty();
-    return step(function (d) { rewriteReports(function (rows) { rows.forEach(function (r) { r.context = r.context || {}; if (r.reporter === id) { r.reporter = 'silindi'; r.context.reporterName = 'silinmiş hesap'; } if (r.target === id) { r.target = 'silindi'; r.context.targetName = 'silinmiş hesap'; } }); return rows; }, d); });
+    return step(function (d) { rewriteReports(function (rows) { rows.forEach(function (r) { r.context = r.context || {}; if (r.reporter === id || r.target === id) (r.context.messages || []).forEach(function (m) { if (m.from === id) m.from = 'silindi'; }); if (r.reporter === id) { r.reporter = 'silindi'; r.context.reporterName = 'silinmiş hesap'; } if (r.target === id) { r.target = 'silindi'; r.context.targetName = 'silinmiş hesap'; } }); return rows; }, d); });
   });
   pr.then(function () { return step(function (d) { if (Venues && Venues.remove) Venues.remove(id, function () { d(); }); else d(); }); })
     .then(function () { return step(function (d) { Accounts.remove(id, d); }); })
