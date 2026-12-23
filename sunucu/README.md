@@ -4,6 +4,9 @@ v10.20 (23 Kasım 2026). Karar: oyuncu verisi Türkiye'de durur; yurt dışına 
 Tek bir sanal sunucuda (Ubuntu 24.04) oyun sunucusu (Node.js), veritabanı (PostgreSQL) ve web sunucusu (Caddy, HTTPS) birlikte çalışır.
 GitHub'da yalnız kod durur; sunucu yeni sürümü oradan kendisi çeker.
 
+
+> **Boş sunucu şart (v10.23.1).** `kur.sh`, sunucuda çalışan başka bir web sitesi (nginx, Apache) görürse hiçbir şeye dokunmadan durur. Şirketin sitesi ve Viroblast ayrı bir Radore sunucusundadır; Döngü oraya kurulmaz. 2 çekirdek / 2 GB / 50 GB başlangıç için yeterlidir; küçük bellekte 2 GB takas alanı kendiliğinden açılır.
+
 ## Kurulum (bir kez)
 
 Sunucuya yönetici (root) olarak bağlanıp tek satır:

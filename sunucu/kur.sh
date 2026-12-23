@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Döngü — Türkiye'deki sunucunun kurulumu (v10.20, 23 Kasım 2026).
+# Döngü — Türkiye'deki sunucunun kurulumu (v10.23.1, 23 Aralık 2026).
 # Yeni alınmış bir Ubuntu sunucusunda (24.04 önerilir; 22.04 da olur) yönetici (root) olarak bir kez çalıştırılır:
 #   curl -fsSL https://raw.githubusercontent.com/federaloperationsgroup-lab/dongu/main/sunucu/kur.sh | bash
 # Yeniden çalıştırmak güvenlidir: var olan veritabanına, ayar dosyasına ve gizli bilgilere dokunmaz; yalnız eksikleri tamamlar
@@ -17,9 +17,21 @@ say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 [ "$(id -u)" = "0" ] || { echo "Bu betik yönetici (root) olarak çalıştırılmalı. Komutun sonundaki 'bash' yerine 'sudo bash' yazın."; exit 1; }
 cd /
 . /etc/os-release
+# Yanlış sunucu koruması (v10.23.1): Döngü yeni ve boş bir sunucuya kurulur. Burada başka bir web sitesi çalışıyorsa (ör. şirketin sitesinin ve Viroblast'ın sunucusu)
+# hiçbir şeye dokunmadan durulur; yoksa kapılar (80/443) ve güvenlik duvarı ayarı o siteyi durdurabilirdi.
+for w in nginx apache2 httpd lighttpd; do
+  if pgrep -x "$w" >/dev/null 2>&1; then echo "DURDU: bu sunucuda başka bir web sitesi çalışıyor ($w). Burası Viroblast'ın sunucusu olabilir."; echo "Döngü ayrı, boş bir sunucuya kurulur. Hiçbir şey değiştirilmedi."; exit 1; fi
+done
 case "$ID:$VERSION_ID" in ubuntu:22.04|ubuntu:24.04|debian:12|debian:13) ;; *) echo "UYARI: bu sistemde denenmedi: $PRETTY_NAME (Ubuntu 24.04 önerilir). Devam ediliyor.";; esac
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
 APT="apt-get -y -q -o DPkg::Lock::Timeout=600"
+
+# Küçük sunucuda (bellek 3 GB'den az) 2 GB takas alanı: kurulum ve güncelleme sırasında bellek yetmezliği olmasın (v10.23.1). Açılamazsa kurulum onsuz sürer.
+if [ "$(awk '/^MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 3000 ] && [ -z "$(swapon --show --noheadings 2>/dev/null || true)" ] && [ ! -e /takas ]; then
+  if fallocate -l 2G /takas 2>/dev/null && chmod 600 /takas && mkswap /takas >/dev/null 2>&1 && swapon /takas 2>/dev/null; then
+    grep -q '^/takas ' /etc/fstab || echo '/takas none swap sw 0 0' >> /etc/fstab; echo "2 GB takas alanı açıldı (küçük bellekli sunucu)."
+  else rm -f /takas; echo "Takas alanı açılamadı; kurulum onsuz sürüyor."; fi
+fi
 
 say "1/8 Temel paketler"
 $APT update
