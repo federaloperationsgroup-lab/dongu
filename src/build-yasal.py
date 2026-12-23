@@ -32,7 +32,7 @@ mark{background:#fff0a3;padding:0 3px}code{background:#ece7da;padding:0 3px;font
 def page(title, lang, body, extra_nav=''):
     return ('<!doctype html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Döngü · %s</title><style>%s</style></head><body>'
             '<header><a href="/" class="t">Döngü</a> · %s</header>'
-            '<nav><a href="/gizlilik">Gizlilik Politikası / Privacy</a><a href="/kosullar">Kullanım Koşulları / Terms</a><a href="/hesap-silme">Hesap silme / Account deletion</a>%s</nav>'
+            '<nav><a href="/gizlilik">Gizlilik Politikası / Privacy</a><a href="/kosullar">Kullanım Koşulları / Terms</a><a href="/hesap-silme">Hesap silme / Account deletion</a><a href="/iletisim">İletişim / Contact</a>%s</nav>'
             '<main>%s</main><footer>Döngü — Americano Okey · <a href="/">oyuna dön / back to game</a></footer></body></html>') % (lang, title, CSS, title, extra_nav, body)
 
 os.makedirs(OUT, exist_ok=True)

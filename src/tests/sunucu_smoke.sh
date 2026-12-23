@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Türkiye sunucusu yardımcı komutlarının (sunucu/bin: dongu-guncelle, -tasi, -yedek, -ayar, -alan, -google, -durum) denemesi (v10.20).
+# Türkiye sunucusu yardımcı komutlarının (sunucu/bin: dongu-guncelle, -tasi, -yedek, -ayar, -alan, -google, -durum; v10.23: -kayit) denemesi (v10.20).
 # Sahte systemctl / caddy / sudo / ufw ve yerel PostgreSQL (pg_local.sh) kullanır; sistem dosyalarına dokunmaz
 # (her yol DONGU_* değişkenleriyle deneme klasörüne çevrilir). Kullanım: bash sunucu_smoke.sh
 # Kapsam dışı (ancak gerçek sunucuda denenir): kur.sh'ın paket kurulumları, gerçek systemd, gerçek Caddy (HTTPS, WebSocket), güvenlik duvarı.
@@ -70,12 +70,13 @@ NEWURL=$(grep '^DATABASE_URL=' "$T/etc/dongu.env" | cut -d= -f2-); OLDURL="postg
 
 # ---------- 0) sözdizimi ve sabit denetimler ----------
 bad=""; for f in "$KIT"/kur.sh "$KIT"/bin/*; do bash -n "$f" 2>/dev/null || bad="$bad $(basename "$f")"; done
-t "bütün betikler sözdizimi denetiminden geçiyor (kur.sh + 7 komut)" test -z "$bad" -a "$(ls "$KIT"/bin | wc -l)" = 7
+t "bütün betikler sözdizimi denetiminden geçiyor (kur.sh + 8 komut)" test -z "$bad" -a "$(ls "$KIT"/bin | wc -l)" = 8
 U=$(cat "$KIT/systemd/dongu.service")
 t "hizmet tanımı: ayrı kullanıcı, ayar dosyası, kendiliğinden yeniden başlatma, paket her açılışta yeniden çıkarılır, saat dilimi UTC" eval 'has "$U" "^User=dongu" && has "$U" "^EnvironmentFile=/etc/dongu/dongu.env" && has "$U" "^Restart=always" && has "$U" "^ExecStartPre=/usr/bin/rm -rf /opt/dongu/app/public" && has "$U" "^Environment=TZ=UTC" && has "$U" "^NoNewPrivileges=true" && has "$U" "^ExecStartPre=-/usr/bin/timeout 30 .*pg_isready"'
 K=$(cat "$KIT/kur.sh")
 t "kur.sh: gizli değerler ekrana yazılmaz; ayar dosyası 640; reklam kapalı; veritabanı yalnız bu makineden; güvenlik duvarı ve günlük süresi" eval 'hasnt "$K" "echo.*\$PW" && hasnt "$K" "echo.*\$AK" && has "$K" "chmod 640" && has "$K" "^ADS_OFF=1" && has "$K" "^DB_REQUIRED=1" && has "$K" "@127.0.0.1:5432/dongu" && has "$K" "ufw --force enable" && has "$K" "MaxRetentionSec=30day" && has "$K" "main \"\$@\" </dev/null"'
 t "zamanlayıcılar: güncelleme 2 dakikada bir, yedek her gece" eval 'grep -q "OnUnitActiveSec=2min" "$KIT/systemd/dongu-guncelle.timer" && grep -q "OnCalendar=.*01:30:00 UTC" "$KIT/systemd/dongu-yedek.timer"'
+t "yasal bağlantı kaydı (v10.23): gece işi kurulu ve açık; oyun sunucusu yalnız bugünkü klasöre yazar, arşiv yalnız yöneticinin; ayar dosyasında tanımlı" eval 'grep -q "OnCalendar=.*21:20:00 UTC" "$KIT/systemd/dongu-kayit.timer" && grep -q "^ExecStart=/usr/local/bin/dongu-kayit gece" "$KIT/systemd/dongu-kayit.service" && has "$U" "^ReadWritePaths=-/var/log/dongu-baglanti/gunluk$" && hasnt "$U" "^ReadWritePaths=.*arsiv" && has "$K" "^BAGLANTI_KAYDI=/var/log/dongu-baglanti/gunluk" && has "$K" "install -d -o root -g root -m 700 /var/log/dongu-baglanti/arsiv" && has "$K" "install -d -o dongu -g dongu -m 700 /var/log/dongu-baglanti/gunluk" && [ "$(grep -c "dongu-kayit.timer" <<<"$K")" = 2 ]'
 
 # ---------- 1) veri taşıma (dongu-tasi) ----------
 PGOPTIONS='-c client_min_messages=warning' sq -c "DROP DATABASE IF EXISTS eski_smoke WITH (FORCE)" -c "DROP DATABASE IF EXISTS dongu WITH (FORCE)" -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='dongu') THEN CREATE ROLE dongu LOGIN; END IF; END \$\$" -c "CREATE DATABASE eski_smoke" -c "CREATE DATABASE dongu OWNER dongu ENCODING 'UTF8' LOCALE 'C.UTF-8' TEMPLATE template0"
@@ -179,7 +180,8 @@ t "ayar: geçersiz ad, korunan ayar (DATABASE_URL), tırnak / baş boşluk / ter
 
 # ---------- 5) alan adı (dongu-alan) ----------
 : > "$T/systemctl.log"; LAST=$(dongu-alan 2>&1); rc=$?; C=$(cat "$T/etc/Caddyfile")
-t "alan: alan adı yokken yalnız 80 numaralı kapı; istek günlüğü tutulmaz, hata günlüğünden istek bilgisi (IP) silinir; sahte IP başlığı silinir; HTTP/3 kapalı" eval '[ $rc = 0 ] && has "$C" "^:80 {" && has "$C" "reverse_proxy 127.0.0.1:18077" && has "$C" "header_up -CF-Connecting-IP" && has "$C" "protocols h1 h2" && [ "$(grep -c "^[[:space:]]*log" <<<"$C")" = 1 ] && has "$C" "request delete" && [ "$(sed -n "/^:80 {/,\$p" <<<"$C" | grep -c "log")" = 0 ] && grep -q "reload caddy" "$T/systemctl.log" && [ "$(restarts restart)" = 0 ]'
+t "alan: istemcinin kaynak portu oyun sunucusuna bildirilir (yasal bağlantı kaydı için)" eval 'has "$C" "header_up X-Baglanti-Port {http.request.remote.port}"'
+t "alan: alan adı yokken yalnız 80 numaralı kapı; web sunucusu istek günlüğü tutmaz, hata günlüğünden istek bilgisi (IP) silinir; sahte IP başlığı silinir; HTTP/3 kapalı" eval '[ $rc = 0 ] && has "$C" "^:80 {" && has "$C" "reverse_proxy 127.0.0.1:18077" && has "$C" "header_up -CF-Connecting-IP" && has "$C" "protocols h1 h2" && [ "$(grep -c "^[[:space:]]*log" <<<"$C")" = 1 ] && has "$C" "request delete" && [ "$(sed -n "/^:80 {/,\$p" <<<"$C" | grep -c "log")" = 0 ] && grep -q "reload caddy" "$T/systemctl.log" && [ "$(restarts restart)" = 0 ]'
 : > "$T/systemctl.log"; dongu-alan tr.dongu.app >/dev/null 2>&1
 t "alan: tek alan adında yönlendirme kapalı kalır (deneme adresi)" eval 'grep -q "^tr.dongu.app {" "$T/etc/Caddyfile" && grep -q "^CANON_HOST=$" "$T/etc/dongu.env" && [ "$(restarts restart)" = 0 ]'
 : > "$T/systemctl.log"; LAST=$(dongu-alan dongu.app www.dongu.app tr.dongu.app 2>&1)
@@ -214,9 +216,108 @@ LAST=$(cd "$SRV" && PORT=18079 DATABASE_URL='postgres://kimse:cokgizli@127.0.0.1
 t "veritabanı zorunlu (DB_REQUIRED=1): ulaşılamazsa sunucu dosya deposuna geçmez, dinlemeye başlamadan kapanır; şifre günlüğe yazılmaz" eval '[ $rc = 1 ] && has "$LAST" "VERİTABANINA BAĞLANILAMADI" && hasnt "$LAST" "cokgizli" && hasnt "$LAST" "portunda" && hasnt "$LAST" "hesap deposu: dosya"'
 LAST=$(cd "$SRV" && PORT=18079 DATABASE_URL= DB_REQUIRED=1 timeout 20 node server.js 2>&1); rc=$?
 t "veritabanı zorunlu: adres hiç tanımlı değilse de açılmaz" eval '[ $rc = 1 ] && has "$LAST" "DATABASE_URL tanımlı değil" && hasnt "$LAST" "portunda"'
-( cd "$SRV" && PORT=18079 DATABASE_URL='postgres://kimse:cokgizli@127.0.0.1:1/yok' node server.js > "$T/srv.log" 2>&1 9>&- & echo $! > "$T/srv.pid" )
+( cd "$SRV" && exec env PORT=18079 DATABASE_URL='postgres://kimse:cokgizli@127.0.0.1:1/yok' node server.js > "$T/srv.log" 2>&1 9>&- ) & echo $! > "$T/srv.pid"
 D=""; for _ in $(seq 1 25); do sleep 1; D=$(curl -fsS -m 3 http://127.0.0.1:18079/durum 2>/dev/null) && break; done; kill "$(cat "$T/srv.pid")" 2>/dev/null; LAST=$(cat "$T/srv.log")
 t "DB_REQUIRED tanımlı değilken eski davranış sürer (dosya deposuyla açılır; eski kurulum etkilenmez)" eval 'has "$D" "Sürüm: v" && has "$LAST" "hesap deposu: dosya"'
+
+# ---------- 9) yasal bağlantı kaydı (v10.23, K239): gerçek sunucu kodu + dongu-kayit ----------
+KD=$T/kayit; mkdir -p "$KD/gunluk" "$KD/cikti"; export DONGU_KAYIT=$KD DONGU_KAYIT_CIKTI=$KD/cikti DONGU_TSA=
+cat > "$T/kayit-istemci.js" <<'EOF'
+const http = require('http'), WebSocket = require('ws'); const PORT = 18080, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const rq = (m, p, b, h) => new Promise((res) => { const d = b ? JSON.stringify(b) : ''; const q = http.request({ host: '127.0.0.1', port: PORT, path: p, method: m, headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(d) }, h || {}) }, (r) => { let t = ''; r.on('data', (x) => (t += x)); r.on('end', () => { let j = null; try { j = JSON.parse(t); } catch (e) {} res({ st: r.statusCode, j }); }); }); q.end(d); });
+const H = (ip, port) => ({ 'X-Forwarded-For': ip, 'X-Baglanti-Port': String(port), 'X-Forwarded-Proto': 'https' });
+(async () => { const c = { v: '1.1', at: Date.now(), adult: true };
+  const a = (await rq('POST', '/api/guest', { name: 'KayitTakmaAd', avatar: { v: 2, name: 'KayitTakmaAd' }, consent: c }, H('203.0.113.7', 51234))).j, b = (await rq('POST', '/api/guest', { name: 'Oteki', avatar: { v: 2 }, consent: c }, H('203.0.113.8', 40000))).j;
+  await rq('POST', '/api/me', { id: a.id, token: a.token }, H('203.0.113.7', 51235)); await rq('POST', '/api/me', { id: b.id, token: 'yanlis-anahtar' }, H('198.51.100.66', 1111)); await rq('POST', '/api/lig', { id: b.id, token: 'uydurma' }, H('198.51.100.66', 1112));
+  await rq('POST', '/api/social/request', { id: a.id, token: a.token, target: b.id }, H('203.0.113.7', 51236)); await rq('POST', '/api/social/accept', { id: b.id, token: b.token, target: a.id }, H('203.0.113.8', 40001)); const dm = await rq('POST', '/api/dm/send', { id: a.id, token: a.token, to: b.id, body: 'cok-gizli-mesaj-metni' }, H('203.0.113.7', 51237));
+  await rq('GET', '/yonetim/oyuncular?key=COKGIZLIANAHTAR&q=x', null, H('203.0.113.7', 51238)); await rq('GET', '/durum');
+  const ws = (acc, ip, port) => new Promise((r) => { const w = new WebSocket('ws://127.0.0.1:' + PORT, { headers: H(ip, port) }); w.on('open', () => { w.send(JSON.stringify({ t: 'social', acc })); r(w); }); });
+  const w1 = await ws({ id: a.id, token: a.token }, '203.0.113.7', 52000), w2 = await ws({ id: b.id, token: 'uydurma' }, '198.51.100.67', 52001); await wait(700); w1.close(); w2.close(); await wait(300);
+  for (let i = 0; i < 50; i++) await rq('GET', '/yok-' + i, null, H('192.0.2.50', 6000 + i));
+  console.log(JSON.stringify({ a: a.id, b: b.id, ta: a.token, dm: dm.st })); process.exit(0); })().catch((e) => { console.log('HATA ' + e.message); process.exit(1); });
+EOF
+( cd "$SRV" && exec env PORT=18080 DATABASE_URL= ADMIN_KEY=COKGIZLIANAHTAR BAGLANTI_KAYDI=$KD/gunluk BAGLANTI_YAZ_MS=200 BAGLANTI_SINIR=20 node server.js > "$T/srv2.log" 2>&1 9>&- ) & echo $! > "$T/srv2.pid"
+for _ in $(seq 1 25); do sleep 1; D=$(curl -fsS -m 3 http://127.0.0.1:18080/durum 2>/dev/null) && break; done
+IDS=$(node "$T/kayit-istemci.js"); sleep 1; kill "$(cat "$T/srv2.pid")"; for _ in $(seq 1 30); do kill -0 "$(cat "$T/srv2.pid")" 2>/dev/null || break; sleep 0.3; done
+BGN=$(date -u -d '+3 hours' +%F); KF=$KD/gunluk/$BGN.log
+LAST=$(python3 -I - "$KF" "$IDS" <<'EOF'
+import json, sys, re, os
+rows = [json.loads(l) for l in open(sys.argv[1], encoding='utf-8')]; ids = json.loads(sys.argv[2]); raw = open(sys.argv[1], encoding='utf-8').read(); A, B = ids['a'], ids['b']; iso = re.compile(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\+03:00$'); out = []
+def ok(c, n): out.append(('1' if c else '0') + ' ' + n)
+h = [r for r in rows if r['tur'] == 'http']; by = lambda q, ip: [r for r in h if r['istek'] == q and r['ip'] == ip]
+g = by('POST /api/guest', '203.0.113.7'); m = by('POST /api/me', '203.0.113.7'); bad = by('POST /api/me', '198.51.100.66'); lig = by('POST /api/lig', '198.51.100.66')
+ok(len(g) == 1 and g[0]['kaynakPort'] == 51234 and g[0]['hedefPort'] == 443 and g[0]['sonuc'] == 200 and g[0]['oyuncu'] == A and iso.match(g[0]['baslangic']) and iso.match(g[0]['bitis']) and g[0]['gidenBayt'] > 100 and g[0]['gelenBayt'] > 20, 'alanlar')
+ok(len(m) == 1 and m[0]['oyuncu'] == A and len(bad) == 1 and bad[0]['sonuc'] == 400 and 'oyuncu' not in bad[0] and len(lig) == 1 and 'oyuncu' not in lig[0], 'kimlik')
+ok('cok-gizli-mesaj-metni' not in raw and 'COKGIZLIANAHTAR' not in raw and ids['ta'] not in raw and 'KayitTakmaAd' not in raw and '?' not in raw and ids['dm'] == 200 and len(by('POST /api/dm/send', '203.0.113.7')) == 1, 'gizli')
+ok(not any(r['ip'].startswith(('127.', '::1', '::ffff:127')) for r in rows), 'yerel')
+o = [r for r in rows if r['tur'] == 'canli-acildi']; c = [r for r in rows if r['tur'] == 'canli']; c1 = [r for r in c if r['ip'] == '203.0.113.7']; c2 = [r for r in c if r['ip'] == '198.51.100.67']
+ok(len(o) == 2 and len(c1) == 1 and c1[0]['oyuncu'] == A and c1[0]['kaynakPort'] == 52000 and c1[0]['gelenBayt'] > 0 and c1[0]['gidenBayt'] > 0 and c1[0]['bitis'] > c1[0]['baslangic'] and len(c2) == 1 and 'oyuncu' not in c2[0] and {r['no'] for r in o} == {r['no'] for r in c}, 'canli')
+f = [r for r in rows if r['ip'] == '192.0.2.50']; t = [r for r in f if r['tur'] == 'toplu']; n = [r for r in f if r['tur'] == 'http']
+ok(len(n) + sum(r['istekSayisi'] for r in t) == 50 and 20 <= len(n) <= 40 and len(t) >= 1, 'toplu')
+ok(oct(os.stat(sys.argv[1]).st_mode)[-3:] == '600', 'izin'); print('\n'.join(out))
+EOF
+)
+kt() { t "$1" eval "grep -q '^1 $2$' <<<\"\$LAST\""; }
+kt "bağlantı kaydı: IP, kaynak ve hedef port, başlama ve bitiş (Türkiye saati), hizmet, sonuç, veri miktarı, oyuncu kimliği" alanlar
+kt "bağlantı kaydı: oyuncu kimliği yalnız anahtarı doğrulanan isteklerde yazılır (uydurma kimlik kayda girmez)" kimlik
+kt "bağlantı kaydı: mesaj metni, yönetim anahtarı, hesap anahtarı, takma ad ve adresin ? sonrası yazılmaz" gizli
+kt "bağlantı kaydı: makinenin kendi denetim istekleri yazılmaz" yerel
+kt "bağlantı kaydı: canlı bağlantı açılışta ve kapanışta birer satır; sahte anahtarlı bağlantıda kimlik yok" canli
+kt "bağlantı kaydı: aynı adresten yoğun istek tek satırda toplanır (disk dolmaz), sayı kaybolmaz" toplu
+kt "bağlantı kaydı: dosyayı yalnız sahibi okur (600)" izin
+t "bağlantı kaydı açıkken oyunun öteki günlüğünde IP adresi yok; /durum kaydın açık olduğunu söyler" eval 'has "$D" "Bağlantı kaydı: açık" && [ "$(grep -c "203\.0\.113\|198\.51\.100\|192\.0\.2" "$T/srv2.log")" = 0 ]'
+# gece işi: sahte zaman damgası hizmeti (openssl ile gerçek RFC 3161 yanıtı)
+mkdir -p "$T/tsa"; cat > "$T/tsa/tsa.cnf" <<EOF
+[req]
+distinguished_name=dn
+x509_extensions=v3
+prompt=no
+[dn]
+CN=Deneme Damga
+[v3]
+extendedKeyUsage=critical,timeStamping
+keyUsage=critical,digitalSignature
+basicConstraints=CA:FALSE
+[tsa]
+default_tsa=t1
+[t1]
+serial=$T/tsa/serial
+crypto_device=builtin
+signer_cert=$T/tsa/c.pem
+signer_key=$T/tsa/k.pem
+signer_digest=sha256
+default_policy=1.2.3.4.1
+digests=sha256
+accuracy=secs:1
+ordering=yes
+tsa_name=yes
+ess_cert_id_chain=no
+EOF
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$T/tsa/k.pem" -out "$T/tsa/c.pem" -days 30 -config "$T/tsa/tsa.cnf" 2>/dev/null; echo 01 > "$T/tsa/serial"
+cat > "$T/tsa/s.js" <<'EOF'
+const http = require('http'), fs = require('fs'), cp = require('child_process'); const D = process.argv[2]; let n = 0;
+http.createServer((q, r) => { const b = []; q.on('data', (x) => b.push(x)); q.on('end', () => { const f = D + '/q' + (++n); fs.writeFileSync(f, Buffer.concat(b)); try { cp.execFileSync('openssl', ['ts', '-reply', '-queryfile', f, '-config', D + '/tsa.cnf', '-out', f + '.r'], { stdio: 'ignore' }); r.end(fs.readFileSync(f + '.r')); } catch (e) { r.writeHead(500); r.end(); } }); }).listen(18081, '127.0.0.1');
+EOF
+gun() { date -u -d "$BGN -$1 days" +%F; }
+printf '{"tur":"http","ip":"203.0.113.7","oyuncu":"p_aaa111"}\n{"tur":"http","ip":"203.0.113.70","oyuncu":"p_aaa1112"}\n' > "$KD/gunluk/$(gun 1).log"; printf '{"tur":"http","ip":"203.0.113.9","oyuncu":"p_bbb222"}\n' > "$KD/gunluk/$(gun 2).log"
+H1=$(sha256sum < "$KD/gunluk/$(gun 1).log" | cut -d' ' -f1); LAST=$(DONGU_TSA="http://127.0.0.1:18081/" dongu-kayit gece 2>&1); rc=$?
+t "gece işi: biten günler kapatılır (sıkıştırılmış, 400), bugünkü dosyaya dokunulmaz; damga hizmeti kapalıysa iş yine biter ve bildirir" eval '[ $rc = 0 ] && has "$LAST" "2 gün kapatıldı" && has "$LAST" "zaman damgası eksik 2 gün" && [ -s "$KF" ] && [ ! -e "$KD/gunluk/$(gun 1).log" ] && [ "$(stat -c %a "$KD/arsiv/$(gun 1).log.gz")" = 400 ] && [ "$(stat -c %a "$KD/arsiv")" = 700 ] && [ "$(gzip -dc "$KD/arsiv/$(gun 1).log.gz" | sha256sum | cut -d" " -f1)" = "$H1" ] && [ "$(wc -l < "$KD/ozet.txt")" = 2 ]'
+node "$T/tsa/s.js" "$T/tsa" & TSAPID=$!; sleep 1; LAST=$(DONGU_TSA="http://127.0.0.1:1/ http://127.0.0.1:18081/" dongu-kayit gece 2>&1)
+t "gece işi: eksik zaman damgaları sonraki gece alınır; ilk hizmet kapalıysa ikincisi denenir; damga dosyanın özetine aittir" eval 'has "$LAST" "eksik 0 gün" && openssl ts -verify -digest "$H1" -in "$KD/arsiv/$(gun 1).tsr" -CAfile "$T/tsa/c.pem" 2>&1 | grep -q "Verification: OK"'
+t "zaman damgası isteğinde kayıt içeriği yok (yalnız özet gider)" eval '[ "$(cat "$T"/tsa/q? | grep -ac "203.0.113\|p_aaa")" = 0 ]'
+LAST=$(dongu-kayit denetle 2>&1); rc=$?; t "denetim: bozulmamış arşiv sağlam çıkar" eval '[ $rc = 0 ] && has "$LAST" "2 gün sağlam, 0 sorun, 0 eksik"'
+cp -p "$KD/arsiv/$(gun 1).log.gz" "$T/y.gz"; chmod 600 "$KD/arsiv/$(gun 1).log.gz"; printf 'degisti\n' | gzip -c > "$KD/arsiv/$(gun 1).log.gz"; L1=$(dongu-kayit denetle 2>&1); r1=$?; cp -p "$T/y.gz" "$KD/arsiv/$(gun 1).log.gz"; cp "$KD/ozet.txt" "$T/o.txt"; sed -i '1s/ [0-9]* [0-9]* / 9 9 /' "$KD/ozet.txt"; L2=$(dongu-kayit denetle 2>&1); r2=$?; cp "$T/o.txt" "$KD/ozet.txt"
+t "denetim: sonradan değiştirilen gün dosyası ve özet satırı yakalanır" eval '[ $r1 = 1 ] && has "$L1" "DEĞİŞMİŞ: $(gun 1)" && [ $r2 = 1 ] && has "$L2" "ZİNCİR BOZUK: $(gun 2)"'
+printf 'gec gelen\n' > "$KD/gunluk/$(gun 1).log"; for d in 366 367 400; do printf '{"ip":"203.0.113.1"}\n' > "$KD/gunluk/$(gun $d).log"; done; LAST=$(DONGU_TSA= dongu-kayit gece 2>&1)
+t "saklama: bir yıl dolmadan silinmez, dolunca silinir; özet satırı kalır; kapanmış güne sonradan gelen satır ayrı dosya olur" eval 'has "$LAST" "2 gün süresi dolduğu için silindi" && [ -e "$KD/arsiv/$(gun 366).log.gz" ] && [ ! -e "$KD/arsiv/$(gun 367).log.gz" ] && [ ! -e "$KD/arsiv/$(gun 400).log.gz" ] && grep -q "^$(gun 400) " "$KD/ozet.txt" && [ -e "$KD/arsiv/$(gun 1).2.log.gz" ] && [ -e "$KD/arsiv/$(gun 1).log.gz" ]'
+LAST=$(dongu-kayit denetle 2>&1); rc=$?; t "denetim: süresi dolup silinen günler eksik sayılmaz" eval '[ $rc = 0 ] && has "$LAST" "0 sorun, 0 eksik"'
+LAST=$(dongu-kayit ara "$(gun 2)" "$(gun 1)" p_aaa111 2>&1); FO=$(ls "$KD"/cikti/*.txt | tail -1); L2=$(dongu-kayit ara 2027-13 x 2>&1); r2=$?
+t "resmî istek araması: yalnız tam eşleşen kayıtlar yöneticiye açık dosyaya çıkar; ekrana kayıt yazılmaz; yanlış tarih reddedilir" eval 'has "$LAST" "^1 kayıt bulundu" && hasnt "$LAST" "203.0.113" && [ "$(stat -c %a "$FO")" = 600 ] && [ "$(cat "$FO")" = "{\"tur\":\"http\",\"ip\":\"203.0.113.7\",\"oyuncu\":\"p_aaa111\"}" ] && [ $r2 = 1 ] && has "$L2" "Kullanım"'
+LAST=$(dongu-kayit 2>&1); L2=$(dongu-durum 2>&1); t "durum: kaç gün saklandığı görünür, içerik görünmez; dongu-durum da gösterir" eval 'has "$LAST" "arşivde 4 gün" && hasnt "$LAST" "203.0.113" && has "$L2" "Yasal bağlantı kaydı: bugün" && has "$L2" "gece işi: çalışıyor"'
+t "durum: kaynak port gelmiyorsa uyarır, geliyorsa uyarmaz" eval 'hasnt "$LAST" "UYARI" && printf "{\"tur\":\"http\",\"kaynakPort\":0}\n" >> "$KF" && has "$(dongu-kayit)" "UYARI: kaynak port"'
+kill $TSAPID 2>/dev/null
+( cd "$SRV" && exec env PORT=18082 DATABASE_URL= node server.js > "$T/srv3.log" 2>&1 9>&- ) & echo $! > "$T/srv3.pid"; for _ in $(seq 1 25); do sleep 1; D=$(curl -fsS -m 3 -H 'X-Forwarded-For: 203.0.113.99' http://127.0.0.1:18082/durum 2>/dev/null) && break; done; kill "$(cat "$T/srv3.pid")"
+t "BAGLANTI_KAYDI tanımsızken (bugünkü Render) hiçbir yere IP adresi yazılmaz" eval 'has "$D" "Bağlantı kaydı: kapalı" && ! grep -rqs "203.0.113.99" "$T/srv3.log" "$SRV/data"'
 
 echo "SONUÇ: $PASS PASS / $FAIL FAIL"
 [ "$FAIL" = 0 ]

@@ -27,8 +27,8 @@
     ads: { gold: 40, dailyMax: 5, cooldownMs: 60000 }, // v10.19 (K208): ödüllü reklam — izlenen her reklam için altın, UTC günü başına en çok dailyMax, iki reklam arası en az cooldownMs
     dailyQuests: [[2, 30, 30], [4, 40, 40], [6, 60, 50]],      // [uygun insan eli, altın, XP] — birikimli
     weeklyQuests: [[24, 200, 150], [48, 300, 200]],
-    // v10.21 (K222): ilk yayında kapalı bölümler. Sunucu ortam değişkeniyle değiştirir (KIRAATHANE=1 · ALTIN_MASA=0) ve oyuncuya hesap bilgisiyle bildirir.
-    features: { kiraathane: false, altinMasa: true },
+    // v10.21 (K222): ilk yayında kapalı bölümler. Sunucu ortam değişkeniyle değiştirir (KIRAATHANE=1 · ALTIN_MASA=0 · v10.23 K242: SOHBET=0) ve oyuncuya hesap bilgisiyle bildirir.
+    features: { kiraathane: false, altinMasa: true, sohbet: true },
     stakes: [                                // giriş altınlı masalar (el başına; maç = el sayısı × giriş)
       { id: 'sosyal', name: __L("Sosyal"), entry: 0, level: 1 },
       { id: 'bronz', name: __L("Bronz"), entry: 100, level: 5 },
