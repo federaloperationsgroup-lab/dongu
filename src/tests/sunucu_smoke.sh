@@ -179,7 +179,7 @@ t "ayar: geçersiz ad, korunan ayar (DATABASE_URL), tırnak / baş boşluk / ter
 
 # ---------- 5) alan adı (dongu-alan) ----------
 : > "$T/systemctl.log"; LAST=$(dongu-alan 2>&1); rc=$?; C=$(cat "$T/etc/Caddyfile")
-t "alan: alan adı yokken yalnız 80 numaralı kapı; istek günlüğü tutulmaz; sahte IP başlığı silinir; HTTP/3 kapalı" eval '[ $rc = 0 ] && has "$C" "^:80 {" && has "$C" "reverse_proxy 127.0.0.1:18077" && has "$C" "header_up -CF-Connecting-IP" && has "$C" "protocols h1 h2" && ! grep -q "^[[:space:]]*log" <<<"$C" && grep -q "reload caddy" "$T/systemctl.log" && [ "$(restarts restart)" = 0 ]'
+t "alan: alan adı yokken yalnız 80 numaralı kapı; istek günlüğü tutulmaz, hata günlüğünden istek bilgisi (IP) silinir; sahte IP başlığı silinir; HTTP/3 kapalı" eval '[ $rc = 0 ] && has "$C" "^:80 {" && has "$C" "reverse_proxy 127.0.0.1:18077" && has "$C" "header_up -CF-Connecting-IP" && has "$C" "protocols h1 h2" && [ "$(grep -c "^[[:space:]]*log" <<<"$C")" = 1 ] && has "$C" "request delete" && [ "$(sed -n "/^:80 {/,\$p" <<<"$C" | grep -c "log")" = 0 ] && grep -q "reload caddy" "$T/systemctl.log" && [ "$(restarts restart)" = 0 ]'
 : > "$T/systemctl.log"; dongu-alan tr.dongu.app >/dev/null 2>&1
 t "alan: tek alan adında yönlendirme kapalı kalır (deneme adresi)" eval 'grep -q "^tr.dongu.app {" "$T/etc/Caddyfile" && grep -q "^CANON_HOST=$" "$T/etc/dongu.env" && [ "$(restarts restart)" = 0 ]'
 : > "$T/systemctl.log"; LAST=$(dongu-alan dongu.app www.dongu.app tr.dongu.app 2>&1)
