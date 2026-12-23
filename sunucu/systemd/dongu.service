@@ -32,6 +32,8 @@ ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
 ReadWritePaths=/opt/dongu/app
+# Yasal bağlantı kaydının yalnız bugünkü dosyası yazılabilir; kapatılmış günlere (arsiv) oyun sunucusu erişemez (v10.23)
+ReadWritePaths=-/var/log/dongu-baglanti/gunluk
 
 [Install]
 WantedBy=multi-user.target

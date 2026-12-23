@@ -15,7 +15,7 @@ curl -fsSL https://raw.githubusercontent.com/federaloperationsgroup-lab/dongu/ma
 Yeniden çalıştırmak güvenlidir: veritabanına, ayar dosyasına ve gizli bilgilere dokunmaz; eksikleri tamamlar ve yardımcı komutları yeniler.
 
 Kurulanlar: Node.js 22, PostgreSQL (PGDG deposundan; 18, yoksa 17/16), Caddy, güvenlik duvarı (ufw: yalnız SSH, 80, 443), fail2ban,
-işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı yetkisiz kullanıcı, `dongu` hizmeti ve iki zamanlayıcı.
+işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı yetkisiz kullanıcı, `dongu` hizmeti ve üç zamanlayıcı (güncelleme, yedek, yasal bağlantı kaydı).
 
 ## Komutlar (hepsi sunucuda, yönetici olarak)
 
@@ -27,6 +27,7 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 | `dongu-google` | Google Play hizmet hesabı anahtarını yerleştirir ve gerçek istekle dener (`--dene`: yalnız dener). |
 | `dongu-ayar [AD [değer]]` | Ayar değiştirir (değer gizli sorulur) ve sunucuyu yeniden başlatır. Adsız: ayar adlarını listeler. |
 | `dongu-yedek` | Veritabanı yedeği alır. Her gece 04.30'da (Türkiye saati) kendiliğinden çalışır; 14 gün saklanır. |
+| `dongu-kayit` | Yasal bağlantı kaydının durumu. `gece`: biten günü kapatır (her gece 00.20'de kendiliğinden). `denetle`: arşiv sonradan değişmiş mi. `ara`: yalnız resmî yazılı istekte. |
 | `dongu-guncelle` | GitHub'da yeni sürüm varsa kurar. 2 dakikada bir kendiliğinden çalışır. `--zorla`, `--betikler` seçenekleri var. |
 
 ## Nerede ne var
@@ -36,7 +37,9 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 | `/opt/dongu/app` | Deponun kopyası (sığ klon). Oyun paketi her açılışta zip'lerden `public/` içine yeniden çıkarılır. |
 | `/etc/dongu/dongu.env` | Ayarlar (veritabanı şifresi, yönetim anahtarı). Gizli; `root:dongu 640`. |
 | `/etc/dongu/google-hizmet-hesabi.json` | Google Play anahtarı. Gizli; `root:dongu 640`. |
-| `/etc/caddy/Caddyfile` | `dongu-alan` yazar; elle düzenlenmez. İstek günlüğü tutulmaz. |
+| `/etc/caddy/Caddyfile` | `dongu-alan` yazar; elle düzenlenmez. Web sunucusu istek günlüğü tutmaz. |
+| `/var/log/dongu-baglanti/gunluk` | Yasal bağlantı kaydının bugünkü dosyası (oyun sunucusu yazar; `dongu 700`). |
+| `/var/log/dongu-baglanti/arsiv`, `ozet.txt` | Kapatılmış günler ve özetleri. Yalnız yönetici (`root 700`); oyun sunucusu erişemez. |
 | `/var/backups/dongu` | Yedekler (`dongu-*.dump`, yalnız `postgres`/`root` okur). |
 | `/var/log/dongu-guncelle.log` | Güncelleme kayıtları (yalnız değişiklik olduğunda satır eklenir). |
 | `journalctl -u dongu` | Oyun sunucusunun günlüğü; en çok 30 gün saklanır. |
@@ -52,6 +55,16 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 - **WebSocket** HTTP/1.1 üzerinden kurulur (`GODEBUG=http2xconnect=0`); sayfa ve dosyalar HTTP/2 ile gider; HTTP/3 kapalıdır.
 - **Gerçek IP:** Caddy istemcinin gönderdiği `X-Forwarded-For` değerini atıp kendi gördüğü adresi yazar; `CF-Connecting-IP` başlığı silinir (Cloudflare artık araya girmiyor).
 
+## Yasal bağlantı kaydı (v10.23)
+
+5651 sayılı Kanun m. 5/3, yer sağlayıcının trafik bilgisini bir yıldan az olmamak üzere, doğruluğunu, bütünlüğünü ve gizliliğini koruyarak saklamasını ister.
+
+- **Ne yazılır:** IP adresi, kaynak ve hedef port, başlama ve bitiş zamanı (Türkiye saati), hizmet türü ve adresi, sonuç kodu, veri miktarı, anahtarı doğrulanmış isteklerde oyuncu kimliği. Her satır bir JSON.
+- **Ne yazılmaz:** mesaj metni, adresin `?` sonrası, başlıklar, hesap anahtarı, takma ad. Oyunun öteki günlüklerinde IP adresi yoktur.
+- **Her gece 00.20:** biten günün SHA-256 özeti alınır, özetler birbirine zincirlenir, zaman damgası istenir (yalnız özet gider; damga hizmetine ulaşılamazsa ertesi gece yeniden denenir), dosya sıkıştırılıp arşive taşınır, 366 günü geçen silinir.
+- **Açma / kapama:** `BAGLANTI_KAYDI` ayarı (klasör). Tanımsızken hiçbir şey yazılmaz.
+- **Resmî istek gelirse:** yazıyı şirket yetkilisi görür; `dongu-kayit ara İLKGÜN SONGÜN KİMLİK` kayıtları yöneticiye açık bir dosyaya çıkarır. Çıktı yalnız isteyen makama verilir, sonra silinir.
+
 ## Eski sunucudan (Render + Neon) taşıma sırası
 
 1. Sunucu alınır, `kur.sh` çalıştırılır; `dongu-durum` temiz çıkar.
@@ -61,6 +74,10 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 5. Cloudflare → DNS: `dongu.app` (ve varsa `www`) A kaydı sunucunun IP'sine, **DNS only**. Sonra `dongu-alan dongu.app www.dongu.app tr.dongu.app`.
 6. `https://dongu.app/durum` ve oyun denenir (kayıtlı hesapla giriş, çevrim içi maç, telefon uygulaması).
 7. Birkaç gün sorunsuz geçince Render hizmeti ve Neon projesi silinir (veri artık yurt dışında durmaz).
+
+## İletişim sayfası (v10.23)
+
+`/iletisim` sayfası 5651 sayılı Kanun m. 3'ün istediği tanıtıcı bilgileri gösterir. Şirket bilgileri koddan gelir. Sunucuda bir kez girilecek ek satırlar: `dongu-ayar KUNYE` → `Sorumlu kişi: Ad Soyad | Ticaret sicil no: 12345` (satırlar `|` ile ayrılır; değer depoya ve sohbete yazılmaz). Barındırma satırı `BARINDIRMA` ayarındandır.
 
 ## Bakım
 
@@ -78,7 +95,7 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 
 ## Nasıl denendi
 
-- `tests/sunucu_smoke.sh`: yedi yardımcı komut sahte `systemctl`/`caddy` ve yerel PostgreSQL ile (taşıma, fark yakalama, geri dönüş, gizli bilgi sızmaması…) ve "veritabanı yoksa açılma" koruması gerçek sunucu koduyla — 46 denetim.
+- `tests/sunucu_smoke.sh`: sekiz yardımcı komut sahte `systemctl`/`caddy` ve yerel PostgreSQL ile (taşıma, fark yakalama, geri dönüş, gizli bilgi sızmaması…); "veritabanı yoksa açılma" koruması ve yasal bağlantı kaydı gerçek sunucu koduyla (zaman damgası deneme hizmetiyle) — 67 denetim.
 - `kur.sh` Ubuntu 24.04 üzerinde benzetimle baştan sona çalıştırıldı (paket kurulumları ve `systemctl` sahte; PostgreSQL gerçek: rol, veritabanı, parolalı ve şifreli bağlantı, ikinci çalıştırmada ayarların korunması).
 - **Denenmeyenler (ancak gerçek sunucuda görülür):** gerçek paket kurulumları (PGDG, NodeSource, Caddy), systemd hizmet ve zamanlayıcıları, Caddy'nin ayarı kabul etmesi, HTTPS sertifikası, WebSocket, güvenlik duvarı, Neon'dan kopya alma.
 
@@ -92,4 +109,6 @@ Uygulamaya yeni sürüm göndermeden, tek komutla değişir; oyun sunucusu birka
 | Kıraathaneyi yeniden kapat | `dongu-ayar KIRAATHANE 0` | |
 | Altın girişli masaları kapat | `dongu-ayar ALTIN_MASA 0` | açık |
 | Altın girişli masaları yeniden aç | `dongu-ayar ALTIN_MASA 1` | |
+| Özel mesajı kapat (v10.23) | `dongu-ayar SOHBET 0` | açık |
+| Özel mesajı yeniden aç | `dongu-ayar SOHBET 1` | |
 

@@ -5,7 +5,8 @@
 # Yeniden çalıştırmak güvenlidir: var olan veritabanına, ayar dosyasına ve gizli bilgilere dokunmaz; yalnız eksikleri tamamlar
 # ve yardımcı komutları (dongu-…) depodaki son hâline getirir.
 # Kurulanlar: Node.js 22, PostgreSQL (yalnız bu makineden erişilir), Caddy (HTTPS sertifikasını kendisi alır), güvenlik duvarı,
-#   oyun sunucusu (systemd hizmeti "dongu"), GitHub'dan kendiliğinden güncelleme (2 dakikada bir), gecelik veritabanı yedeği.
+#   oyun sunucusu (systemd hizmeti "dongu"), GitHub'dan kendiliğinden güncelleme (2 dakikada bir), gecelik veritabanı yedeği,
+#   yasal bağlantı kaydı (5651 sayılı Kanun; bir yıl, yalnız yönetici okur).
 # Oyuncu verisi yalnız bu sunucuda durur. Bu betik ve yardımcıları hiçbir gizli bilgiyi ekrana, günlüğe ya da depoya yazmaz.
 set -euo pipefail
 
@@ -59,6 +60,10 @@ install -d -o dongu -g dongu /opt/dongu /var/lib/dongu
 install -d -o root -g dongu -m 750 "$ETC"
 install -d -o postgres -g postgres -m 700 /var/backups/dongu
 install -d -m 755 /var/lib/dongu-guncelle
+# Yasal bağlantı kaydı (5651 sayılı Kanun m. 5/3): oyun sunucusu yalnız bugünkü dosyayı yazar; kapatılmış günleri yalnız yönetici okur (v10.23)
+install -d -o root -g dongu -m 750 /var/log/dongu-baglanti
+install -d -o dongu -g dongu -m 700 /var/log/dongu-baglanti/gunluk
+install -d -o root -g root -m 700 /var/log/dongu-baglanti/arsiv
 
 say "4/8 Oyun dosyaları (GitHub)"
 if [ -d "$APP/.git" ]; then
@@ -94,10 +99,16 @@ ANDROID_SHA256=
 ADS_OFF=1
 IAP_SANDBOX_OK=1
 GP_SERVICE_ACCOUNT_FILE=${ETC}/google-hizmet-hesabi.json
+BAGLANTI_KAYDI=/var/log/dongu-baglanti/gunluk
+BARINDIRMA=Radore Veri Merkezi Hizmetleri A.Ş., İstanbul (radore.com)
+KUNYE=
 ENV
   chown root:dongu "$ENVF"; chmod 640 "$ENVF"; umask 022
   echo "ayar dosyası oluşturuldu (veritabanı şifresi ve yönetim anahtarı rastgele üretildi; ekrana yazılmadı)"
-else echo "ayar dosyası zaten var; dokunulmadı"; fi
+else
+  grep -q '^BAGLANTI_KAYDI=' "$ENVF" || printf 'BAGLANTI_KAYDI=/var/log/dongu-baglanti/gunluk\n' >> "$ENVF"   # v10.23 öncesinden kalan ayar dosyası
+  echo "ayar dosyası zaten var; değerlerine dokunulmadı"
+fi
 
 say "6/8 Güvenlik duvarı, güncellemeler, günlük saklama süresi"
 for p in $(sshd -T 2>/dev/null | awk '$1=="port"{print $2}'); do ufw allow "$p/tcp" >/dev/null; done   # uzaktan bağlantı (SSH) kapısı açık kalır
@@ -119,9 +130,9 @@ printf '[Service]\nEnvironment=GODEBUG=http2xconnect=0\n' > /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable caddy >/dev/null 2>&1 || true
 systemctl restart caddy
-systemctl enable dongu.service dongu-guncelle.timer dongu-yedek.timer >/dev/null
+systemctl enable dongu.service dongu-guncelle.timer dongu-yedek.timer dongu-kayit.timer >/dev/null
 systemctl restart dongu.service
-systemctl start dongu-guncelle.timer dongu-yedek.timer
+systemctl start dongu-guncelle.timer dongu-yedek.timer dongu-kayit.timer
 [ -s /etc/caddy/Caddyfile.dongu ] || dongu-alan >/dev/null     # alan adı verilene kadar yalnız http://SUNUCU-IP (deneme)
 PORT=$(grep -E '^PORT=' "$ENVF" | cut -d= -f2)
 for _ in $(seq 1 60); do curl -fsS -m 3 "http://127.0.0.1:${PORT:-8080}/durum" >/dev/null 2>&1 && break; sleep 1; done

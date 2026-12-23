@@ -223,7 +223,6 @@ public class DonguStorePlugin extends Plugin implements PurchasesUpdatedListener
     @PluginMethod
     public void purchase(final PluginCall call) {
         final String id = call.getString("id", "");
-        final String account = call.getString("account", "");
         final ProductDetails d;
         synchronized (details) {
             d = details.get(id);
@@ -242,7 +241,7 @@ public class DonguStorePlugin extends Plugin implements PurchasesUpdatedListener
         whenReady(call, () -> getActivity().runOnUiThread(() -> safely(call, () -> {
             BillingFlowParams.ProductDetailsParams pp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build();
             BillingFlowParams.Builder b = BillingFlowParams.newBuilder().setProductDetailsParamsList(Collections.singletonList(pp));
-            if (account != null && !account.isEmpty()) b.setObfuscatedAccountId(account); // oyuncu kimliği (rastgele; kişisel bilgi değil): sunucu satın almanın bu hesaba ait olduğunu denetler
+            // v10.23 (K244): Google'a oyuncu kimliği verilmez (setObfuscatedAccountId kullanılmaz); satın alma belirteci hesabın kendi oturumuyla sunucumuza gider
             BillingResult r = client.launchBillingFlow(getActivity(), b.build());
             if (r.getResponseCode() != BillingClient.BillingResponseCode.OK) fail(call, text(r), code(r));
         })));

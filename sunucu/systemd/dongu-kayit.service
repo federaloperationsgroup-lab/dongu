@@ -1,0 +1,6 @@
+[Unit]
+Description=Döngü: yasal bağlantı kaydında biten günü kapat (özet, zaman damgası, bir yıl sonra silme)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/dongu-kayit gece

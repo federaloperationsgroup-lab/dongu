@@ -9,6 +9,7 @@ var Accounts = require('./accounts.js');
 var Economy = require('./economy.js');
 var Bots = require('./bots.js'); // v10.09 (K171): gizli botlar (Hızlı Katıl)
 var Mod = require('./moderation.js'); // v10.11 (K178): ad süzgeci
+var Baglanti = require('./baglanti.js'); // v10.23 (K239): yasal bağlantı kaydı (yalnız BAGLANTI_KAYDI tanımlıysa)
 
 var PORT = process.env.PORT || 8080;
 var BOT_DELAY = parseInt(process.env.BOT_DELAY) || 900;        // bot hamle gecikmesi (ms)
@@ -143,7 +144,7 @@ var TURN_MS = parseInt(process.env.TURN_MS) || 30000; var DISC_GRACE_MS = parseI
 var REMATCH_WAIT = parseInt(process.env.REMATCH_WAIT) || 60000; // v9.76 "Bu masayla devam et": maç sonunda oy süresi
 var ROOM_GRACE_MS = parseInt(process.env.ROOM_GRACE_MS) || 10 * 60 * 1000; // v9.75: arkadaş odasında (başlamadan) bütün insanların bağlantısı kopsa da oda bu süre yaşar — kurucu kodu paylaşmak için uygulamadan çıkınca oda silinmesin
 var NEXT_DELAY = parseInt(process.env.NEXT_DELAY) || 12000; // el bitince sonraki el kendiliğinden (ms); oda sahibi / hızlı masada herkes daha erken başlatabilir
-Economy.CONFIG.features.kiraathane = process.env.KIRAATHANE === '1'; Economy.CONFIG.features.altinMasa = process.env.ALTIN_MASA !== '0'; // v10.21 (K222): açık/kapalı bölümler (Economy tek örnek: venues, social, accounts da bunu görür)
+Economy.CONFIG.features.kiraathane = process.env.KIRAATHANE === '1'; Economy.CONFIG.features.altinMasa = process.env.ALTIN_MASA !== '0'; Economy.CONFIG.features.sohbet = process.env.SOHBET !== '0'; /* v10.23 (K242): özel mesaj; SOHBET=0 uygulama güncellemesi olmadan kapatır */ // v10.21 (K222): açık/kapalı bölümler (Economy tek örnek: venues, social, accounts da bunu görür)
 var ALLOW_LOCKED_STAKES = process.env.ALLOW_LOCKED_STAKES === '1'; // Usta / Efsane masaları (100 bin+) bayrakla açılır
 var ADMIN_KEY = process.env.ADMIN_KEY || ''; // v10.00 (K133): şikâyet inceleme sayfası anahtarı (Render → Environment); tanımsızsa sayfa yok (404)
 // v10.07 (K164): /yonetim/oyuncular — oyuncu ara; altın ekle/çıkar, seviye ver, karakter/skin/kullanım hediye et. Her işlem oyuncunun kaydına (adminLog) ve Render günlüğüne yazılır;
@@ -176,6 +177,9 @@ function adminPlayerOp(form, cb) {
       p.notices = (p.notices || []).slice(-9).concat([{ at: Date.now(), text: 'Özel mesaj gönderme 24 saat kapatıldı (topluluk kuralları).' + (not ? ' Not: ' + not : '') }]);
     } else if (islem === 'mesaj_ac') {
       if (!(p.muteUntil > Date.now())) throw new Error('Oyuncunun mesaj yasağı yok.'); p.muteUntil = 0; text = 'mesaj yasağı kaldırıldı'; modMsg = 'Özel mesaj yasağın kaldırıldı.';
+    } else if (islem === 'ebeveyn_kaldir') { // v10.23 (K243): şifresini unutan ebeveynin e-posta talebi üzerine
+      if (!p.parent) throw new Error('Oyuncunun ebeveyn kilidi yok.'); delete p.parent; Accounts.parentReset(p.id); text = 'ebeveyn kilidi kaldırıldı'; modMsg = 'Ebeveyn kilidi, destek talebi üzerine kaldırıldı.';
+      p.notices = (p.notices || []).slice(-9).concat([{ at: Date.now(), text: 'Ebeveyn kilidi, destek talebi üzerine kaldırıldı.' + (not ? ' Not: ' + not : '') }]);
     } else if (islem === 'mekan_ad' || islem === 'kesif_gizle' || islem === 'kesif_goster') {
       var vo = Venues.adminOp(p.id, islem); if (!vo) throw new Error('Oyuncunun kıraathanesi yok.'); text = vo.text;
       if (islem === 'mekan_ad') { modMsg = 'Kıraathanenin adı topluluk kurallarına uymadığı için değiştirildi.'; p.notices = (p.notices || []).slice(-9).concat([{ at: Date.now(), text: 'Kıraathanenin adı topluluk kurallarına uymadığı için "' + vo.name + '" olarak değiştirildi; 24 saat yeniden değiştirilemez.' + (not ? ' Not: ' + not : '') }]); }
@@ -201,13 +205,13 @@ function adminPlayersPage(res, qs, esc) {
       var lv = Accounts.levelOf(p.xp || 0).level, owned = p.owned || [], chars = owned.filter(function (o) { return /^c_/.test(o); }).map(nameOf), skins = owned.filter(function (o) { return /^(i_|a_)/.test(o); }).map(nameOf);
       var log = (p.adminLog || []).slice(-3).reverse().map(function (l) { return '<li><small>' + esc(new Date(l.at).toLocaleString('tr-TR')) + '</small> ' + esc(l.text) + (l.not ? ' · <i>' + esc(l.not) + '</i>' : '') + '</li>'; }).join('');
       var vn = Venues.ofOwner(p.id), nowT = Date.now(), tr = function (t) { return esc(new Date(t).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })); };
-      var modTags = (p.muteUntil > nowT ? '<em style="background:#fde8e8">🔇 mesaj yasağı · bitiş ' + tr(p.muteUntil) + '</em>' : '') + (p.nameLockUntil > nowT ? '<em style="background:#fde8e8">🔒 ad kilidi · bitiş ' + tr(p.nameLockUntil) + '</em>' : '') + (vn ? '<em>🏠 ' + esc(vn.name) + (vn.hiddenDiscover ? ' · keşfette gizli' : '') + '</em>' : '');
+      var modTags = (p.muteUntil > nowT ? '<em style="background:#fde8e8">🔇 mesaj yasağı · bitiş ' + tr(p.muteUntil) + '</em>' : '') + (p.nameLockUntil > nowT ? '<em style="background:#fde8e8">🔒 ad kilidi · bitiş ' + tr(p.nameLockUntil) + '</em>' : '') + (p.parent ? '<em>👪 ebeveyn kilidi</em>' : '') + (vn ? '<em>🏠 ' + esc(vn.name) + (vn.hiddenDiscover ? ' · keşfette gizli' : '') + '</em>' : '');
       return '<div class="pl"><div class="hd"><b>' + esc(p.name || '(adsız)') + '</b> <small>' + esc(p.id) + '</small><span class="tags">' + modTags + (p.bot ? '<em style="background:#fde8c8">🤖 gizli bot</em>' : '') + '<em>Seviye ' + lv + '</em><em>' + (p.coins || 0).toLocaleString('tr-TR') + ' altın</em><em>' + (p.xp || 0) + ' XP</em></span></div>' +
         '<div class="own">Karakter: ' + (chars.length ? esc(chars.join(', ')) : '—') + ' · Skin: ' + (skins.length ? esc(skins.join(', ')) : '—') + (p.lastSeen ? ' · son kayıt: ' + esc(new Date(p.lastSeen).toLocaleString('tr-TR')) : '') + '</div>' +
         '<div class="ops"><form method="post" action="' + act + '">' + hidden(p, 'altin') + '<input name="deger" inputmode="numeric" placeholder="altın (+500 / -200)" required>' + common + '<button>Altın uygula</button></form>' +
         '<form method="post" action="' + act + '">' + hidden(p, 'seviye') + '<input name="deger" type="number" min="1" max="' + (Economy.CONFIG.levelCap || 50) + '" placeholder="seviye" required>' + common + '<button>Seviye ayarla</button></form>' +
         '<form method="post" action="' + act + '">' + hidden(p, 'hediye') + '<select name="deger" required>' + opts + '</select>' + common + '<button>Hediye et</button></form>' +
-        '<form method="post" action="' + act + '" class="mod"><input type="hidden" name="id" value="' + esc(p.id) + '"><input type="hidden" name="q" value="' + esc(qs.q || '') + '"><select name="islem" required><option value="ad_sifirla">Adı sıfırla ("Oyuncu 1234", 24 saat kilit)</option><option value="mesaj_yasak">Özel mesaj yasağı (24 saat)</option><option value="mesaj_ac">Mesaj yasağını kaldır</option>' + (vn ? '<option value="mekan_ad">Kıraathane adını sıfırla (24 saat kilit)</option><option value="' + (vn.hiddenDiscover ? 'kesif_goster">Kıraathaneyi keşfette göster' : 'kesif_gizle">Kıraathaneyi keşfette gizle') + '</option>' : '') + '</select>' + common + '<button style="background:#b3261e">Moderasyon uygula</button></form></div>' +
+        '<form method="post" action="' + act + '" class="mod"><input type="hidden" name="id" value="' + esc(p.id) + '"><input type="hidden" name="q" value="' + esc(qs.q || '') + '"><select name="islem" required><option value="ad_sifirla">Adı sıfırla ("Oyuncu 1234", 24 saat kilit)</option><option value="mesaj_yasak">Özel mesaj yasağı (24 saat)</option><option value="mesaj_ac">Mesaj yasağını kaldır</option>' + (p.parent ? '<option value="ebeveyn_kaldir">Ebeveyn kilidini kaldır (yalnız e-posta talebi üzerine)</option>' : '') + (vn ? '<option value="mekan_ad">Kıraathane adını sıfırla (24 saat kilit)</option><option value="' + (vn.hiddenDiscover ? 'kesif_goster">Kıraathaneyi keşfette göster' : 'kesif_gizle">Kıraathaneyi keşfette gizle') + '</option>' : '') + '</select>' + common + '<button style="background:#b3261e">Moderasyon uygula</button></form></div>' +
         (log ? '<ul class="log">' + log + '</ul>' : '') + '</div>';
     }).join('');
     var msg = qs.msg ? '<p class="msg ' + (qs.ok === '1' ? 'ok' : 'err') + '">' + esc(qs.msg) + '</p>' : '';
@@ -913,12 +917,23 @@ if (Iap) Accounts.route('/api/iap/', function (url, body, done) { // v10.03 (K14
   if (url === '/api/iap/sync') return Accounts.auth(body, function (e, p) { if (e || !p) return done(e || new Error('Hesap bulunamadı; yeniden giriş gerekli.')); Iap.sync(p.id, body.purchases, function (e2, r) { if (e2) return done(e2); Accounts.get(p.id, function (e3, p2) { done(null, { credited: r.credited, finish: r.finish, results: r.results, off: !!r.off, player: p2 ? Accounts.publicView(p2) : null }); }); }); });
   done(new Error('yok'));
 });
+// v10.23 (K246): İletişim sayfası. 5651 sayılı Kanun m. 3 ve 30.11.2007 tarihli yönetmelik m. 5: unvan, sorumlu kişi, sicil / vergi numarası, merkez, e-posta, telefon ve
+// barındırma hizmetini veren (yer sağlayıcı) bilgisi, ana sayfadan doğrudan ulaşılan "İletişim" başlığı altında. Satıcı bilgisi iap.js SELLER'dan gelir;
+// sunucuya özgü satırlar ayardan: KUNYE ("Sorumlu kişi: Ad Soyad | Ticaret sicil no: …"; depoya yazılmaz) ve BARINDIRMA (kur.sh yazar).
+function contactPage() {
+  var S = (Iap && Iap.SELLER) || {}, h = function (x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }, rows = [], add = function (tr, en, v, raw) { if (v) rows.push('<tr><th>' + h(tr) + (en ? ' <small>' + h(en) + '</small>' : '') + '</th><td>' + (raw ? v : h(v)) + '</td></tr>'); };
+  add('Unvan', 'Company', S.unvan); String(process.env.KUNYE || '').split('|').forEach(function (x) { var i = x.indexOf(':'); if (i > 0) add(x.slice(0, i).trim(), '', x.slice(i + 1).trim()); });
+  add('MERSİS numarası', 'Central registry no.', S.mersis); add('Merkez', 'Registered office', S.adres); add('E-posta', 'E-mail', S.eposta ? '<a href="mailto:' + h(S.eposta) + '">' + h(S.eposta) + '</a>' : '', true); add('Telefon', 'Phone', S.tel); add('Barındırma (yer sağlayıcı)', 'Hosting provider', process.env.BARINDIRMA);
+  return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Döngü · İletişim</title><style>*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f4ef;color:#1d1b16}header{background:#1a2238;color:#f3e9c9;padding:14px 18px}header a{color:#f3e9c9;text-decoration:none;font-weight:700;font-size:18px}nav{background:#fff;border-bottom:1px solid #ddd;padding:8px 18px;font-size:14px}nav a{margin-right:14px;color:#1a2238;display:inline-block;padding:4px 0}main{max-width:860px;margin:0 auto;padding:18px}h1{font-size:22px;margin:18px 0 8px}table{border-collapse:collapse;width:100%;background:#fff;margin:12px 0}th,td{border:1px solid #c9c2b2;padding:9px 11px;vertical-align:top;text-align:left;overflow-wrap:anywhere}th{background:#ece7da;width:36%}th small{display:block;font-weight:400;color:#555}footer{padding:16px 18px;font-size:13px;color:#555;text-align:center}</style></head><body><header><a href="/">Döngü</a> · İletişim</header>' +
+    '<nav><a href="/gizlilik">Gizlilik Politikası / Privacy</a><a href="/kosullar">Kullanım Koşulları / Terms</a><a href="/hesap-silme">Hesap silme / Account deletion</a><a href="/iletisim">İletişim / Contact</a></nav><main><h1>İletişim</h1><p>Döngü\'yü yayımlayan ve sunan şirketin bilgileri aşağıdadır. Oyun desteği, şikâyet, KVKK başvurusu ve içerik bildirimi için e-posta yazabilirsin; hesabınla ilgili konularda oyuncu kimliğini de ekle (oyunda Ayarlar › Hesap bölümünde yazar).</p><table>' + rows.join('') + '</table><p lang="en">For support, complaints or content reports, e-mail us and include your player ID (Settings › Account).</p></main><footer>Döngü — Americano Okey · <a href="/">oyuna dön / back to game</a></footer></body></html>';
+}
 var MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.txt': 'text/plain; charset=utf-8' };
 // v10.02 (K136): kalıcı adres dongu.app — Render'daki eski onrender.com adresi (ve www) yeni adrese 301 ile yönlendirilir; /durum, /olcum ve /yonetim yönlendirilmez (izleme ve yönetim eski adresten de çalışsın).
 // CANON_HOST ortam değişkeniyle değiştirilebilir; Render dışında (yerel/test) kapalı. Android paketi için /.well-known/assetlinks.json: ANDROID_PACKAGE + ANDROID_SHA256 (virgülle birden çok parmak izi) tanımlıysa sunulur.
 var CANON_HOST = process.env.CANON_HOST != null ? process.env.CANON_HOST : (process.env.RENDER ? 'dongu.app' : '');
 var ANDROID_PACKAGE = process.env.ANDROID_PACKAGE || '', ANDROID_SHA256 = (process.env.ANDROID_SHA256 || '').split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
 var server = http.createServer(function (req, res) {
+  Baglanti.http(req, res); // v10.23
   var url = (req.url || '/').split('?')[0];
   if (CANON_HOST) { var host = String(req.headers.host || '').split(':')[0].toLowerCase(); if (host && host !== CANON_HOST && url !== '/durum' && url !== '/olcum' && url.indexOf('/yonetim/') !== 0) { res.writeHead(301, { Location: 'https://' + CANON_HOST + (req.url || '/'), 'Cache-Control': 'no-store' }); res.end(); return; } }
   // v10.02 (K139): mağaza uygulaması (Capacitor) sayfayı paketten açar; /api çağrıları çapraz kökenden gelir → yalnız uygulama kökenlerine CORS izni
@@ -938,7 +953,7 @@ var server = http.createServer(function (req, res) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     res.end(JSON.stringify([{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: ANDROID_PACKAGE, sha256_cert_fingerprints: ANDROID_SHA256 } }], null, 1)); return;
   }
-  if (url === '/durum') { Accounts.count(function (n) { Accounts.matchCounts(function (mc) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Döngü sunucusu çalışıyor. Sürüm: v10.22. Ekonomi: ' + Economy.CONFIG.version + '. Mekânlar: ' + QUICK_THEMES.join(', ') + '. Odalar: ' + Object.keys(rooms).length + ' (kayıttan dönen ' + restoredN + ')' + '. Sosyal: ' + (Social ? Social.VERSION + ' (çevrim içi ' + Social.onlineCount() + ')' : 'kapalı') + '. Hesap deposu: ' + Accounts.modeName() + ', oyuncu: ' + n + '. Kayıt: ' + mc.hands + ' el / ' + mc.matches + ' maç' + '. Süreler: hazırlık ' + Math.round(PREP_FIRST_MS / 1000) + '/' + Math.round(PREP_MS / 1000) + ' sn, hamle ' + Math.round(TURN_MS / 1000) + ' sn (ilk hamle +' + Math.round(FIRST_TURN_EXTRA_MS / 1000) + ')' + (Accounts.lastWipe() ? '. Sıfırlama: ' + Accounts.lastWipe() + ' (yapıldı)' : '') + durumEk() + (PKG_STATUS ? '. ' + PKG_STATUS : '')); }); }); return; }
+  if (url === '/durum') { Accounts.count(function (n) { Accounts.matchCounts(function (mc) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Döngü sunucusu çalışıyor. Sürüm: v10.23. Ekonomi: ' + Economy.CONFIG.version + '. Mekânlar: ' + QUICK_THEMES.join(', ') + '. Odalar: ' + Object.keys(rooms).length + ' (kayıttan dönen ' + restoredN + ')' + '. Bağlantı kaydı: ' + Baglanti.durum() + '. Sosyal: ' + (Social ? Social.VERSION + ' (çevrim içi ' + Social.onlineCount() + ')' : 'kapalı') + '. Hesap deposu: ' + Accounts.modeName() + ', oyuncu: ' + n + '. Kayıt: ' + mc.hands + ' el / ' + mc.matches + ' maç' + '. Süreler: hazırlık ' + Math.round(PREP_FIRST_MS / 1000) + '/' + Math.round(PREP_MS / 1000) + ' sn, hamle ' + Math.round(TURN_MS / 1000) + ' sn (ilk hamle +' + Math.round(FIRST_TURN_EXTRA_MS / 1000) + ')' + (Accounts.lastWipe() ? '. Sıfırlama: ' + Accounts.lastWipe() + ' (yapıldı)' : '') + durumEk() + (PKG_STATUS ? '. ' + PKG_STATUS : '')); }); }); return; }
   if (url === '/yonetim/sikayetler' || url === '/yonetim/sikayet-kapat' || url === '/yonetim/hesap-sil' || url === '/yonetim/satinalmalar' || url === '/yonetim/iade-tara' || url === '/yonetim/oyuncular' || url === '/yonetim/oyuncu-islem') { // v10.00 (K133): basit, anahtarlı şikâyet inceleme sayfası (yalnız ADMIN_KEY tanımlıysa); v10.01: kapatırken uyarı, kimlikle hesap silme (e-posta talepleri)
     var qs = {}; (req.url.split('?')[1] || '').split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) qs[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); });
     if (!ADMIN_KEY || !qs.key || qs.key !== ADMIN_KEY || !Social) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('bulunamadı'); return; }
@@ -989,6 +1004,7 @@ var server = http.createServer(function (req, res) {
   }
   if (Accounts.handleHttp(req, res, url)) return;
   if (url === '/') url = '/index.html';
+  if (url === '/iletisim') { res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' }); res.end(contactPage()); return; } // v10.23 (K246)
   if (url === '/gizlilik' || url === '/kosullar' || url === '/hesap-silme') url = '/yasal/' + url.slice(1) + '.html'; // v10.01 (K134): yasal sayfalar (Gizlilik Politikası, Kullanım Koşulları, hesap silme bilgisi)
   var file = path.normalize(path.join(PUBLIC, url));
   if (file.indexOf(PUBLIC) !== 0) { res.writeHead(403); res.end(); return; }
@@ -1002,8 +1018,9 @@ var server = http.createServer(function (req, res) {
 var wss = new WebSocketServer({ server: server });
 // v9.73: canlı tutma — 30 sn'de bir ping; cevap vermeyen bağlantı bir sonraki turda kapatılır (boşta kalan soketi aracı sunucular kesiyordu; istemci de 25 sn'de bir ping yollar)
 setInterval(function () { wss.clients.forEach(function (ws) { if (ws.isAlive === false) { try { ws.terminate(); } catch (e) {} return; } ws.isAlive = false; try { ws.ping(); } catch (e) {} }); }, 30000);
-wss.on('connection', function (ws) {
+wss.on('connection', function (ws, req) {
   var me = { room: null, seat: -1 }; ws._me = me; ws.isAlive = true;
+  Baglanti.socket(ws, req, function () { var sc = me.room && me.seat >= 0 && me.room.seats[me.seat]; return ws._socialId || (sc && sc.ws === ws && sc.prof && sc.prof.id) || ''; }); // v10.23: kapanış dinleyicisi ilk sırada (oyuncu kimliği silinmeden okunur)
   ws.on('pong', function () { ws.isAlive = true; });
   ws.on('message', function (data) {
     ws.isAlive = true; if (SHUTTING) return; // v9.85: kapanırken gelen hamle işlenmez (son durum kaydedildi; yeni sunucuda yeniden yapılır)

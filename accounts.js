@@ -4,6 +4,7 @@
 var crypto = require('crypto'), fs = require('fs'), path = require('path');
 var Economy = require('./economy.js'); // ödül, seviye, görev, günlük giriş, havuz: tek ekonomi modülü (sürümlü CONFIG)
 var Mod = require('./moderation.js'); // v10.11 (K178): ad süzgeci
+var Baglanti = require('./baglanti.js'); // v10.23 (K239)
 
 var START_COINS = Economy.CONFIG.welcomeGold;
 var RESULT_GAP = parseInt(process.env.RESULT_GAP_MS) || 30000; // antrenman eli bildirimi arası en az süre
@@ -145,13 +146,13 @@ function ownedActions(p) { // sahip olunan (satın alınmış ya da karakterle a
 function freeLeft(p, id) { return (p && p.freeSkins && p.freeSkins[id]) || 0; }
 function useFreeSkin(p, id) { if (!(freeLeft(p, id) > 0)) return false; p.freeSkins[id]--; p.freeUsed = p.freeUsed || {}; p.freeUsed[id] = Date.now(); return true; }
 function featuresOf(p) { // v10.21 (K222): açık/kapalı bölümler; kapalıyken oyuncunun eski kıraathanesi varsa "saklanıyor" notu için kiraathaneVar
-  var F = Economy.CONFIG.features, f = { kiraathane: !!F.kiraathane, altinMasa: !!F.altinMasa };
+  var F = Economy.CONFIG.features, f = { kiraathane: !!F.kiraathane, altinMasa: !!F.altinMasa, sohbet: F.sohbet !== false }; // sohbet (v10.23, K242)
   if (!f.kiraathane) { try { if (require('./venues.js').ofOwner(p.id)) f.kiraathaneVar = true; } catch (e) {} }
   return f;
 }
 function publicView(p) {
   var now = Date.now(), lv = levelOf(p.xp), ec = Economy.summary(p, now);
-  return { id: p.id, name: p.name, avatar: p.avatar, coins: p.coins, xp: p.xp, level: lv.level, prefs: p.prefs || {}, xpInto: lv.into, xpNeed: lv.need, owned: p.owned, stats: p.stats, econ: ec, bonusReady: !ec.login, bonusIn: ec.login ? Math.max(0, ec.nextDayAt - now) : 0, consent: p.consent ? p.consent.v : null, consentReq: CONSENT_V, notices: p.notices || [], tutorialRewarded: !!p.tutorialRewarded, mode: mode, economyVersion: Economy.CONFIG.version, features: featuresOf(p), freeSkins: p.freeSkins || {}, skinGiftNew: !!p.skinGiftNew, arenas: (p.arenas || ['koy']).slice(), league: Economy.leagueSummary(p, now), ads: process.env.ADS_OFF === '1' ? null : Economy.adSummary(p, now), /* v10.19 (K208) */ skinUses: p.skinUses || {}, grants: Economy.charGrants(p.owned), muteUntil: p.muteUntil > now ? p.muteUntil : 0, nameLockUntil: p.nameLockUntil > now ? p.nameLockUntil : 0, /* v10.11 (K178) */ badges: (p.badges || []).slice(-6), badgeNew: p.badgeNew || null }; // badges (v10.09, K174): sezon sonu lig rozetleri (ilk 3) // skinUses/grants (v9.88): satın alınmış kullanım hakları, karakter sahipliğiyle ücretsiz skinler // arenas (v9.86): açılmış mekânlar · league (v9.87): bu sezonun Döngü Puanı özeti
+  return { id: p.id, name: p.name, avatar: p.avatar, coins: p.coins, xp: p.xp, level: lv.level, prefs: p.prefs || {}, xpInto: lv.into, xpNeed: lv.need, owned: p.owned, stats: p.stats, econ: ec, bonusReady: !ec.login, bonusIn: ec.login ? Math.max(0, ec.nextDayAt - now) : 0, consent: p.consent ? p.consent.v : null, consentReq: CONSENT_V, notices: p.notices || [], tutorialRewarded: !!p.tutorialRewarded, mode: mode, economyVersion: Economy.CONFIG.version, features: featuresOf(p), parent: parentView(p), /* v10.23 (K243) */ freeSkins: p.freeSkins || {}, skinGiftNew: !!p.skinGiftNew, arenas: (p.arenas || ['koy']).slice(), league: Economy.leagueSummary(p, now), ads: process.env.ADS_OFF === '1' ? null : Economy.adSummary(p, now), /* v10.19 (K208) */ skinUses: p.skinUses || {}, grants: Economy.charGrants(p.owned), muteUntil: p.muteUntil > now ? p.muteUntil : 0, nameLockUntil: p.nameLockUntil > now ? p.nameLockUntil : 0, /* v10.11 (K178) */ badges: (p.badges || []).slice(-6), badgeNew: p.badgeNew || null }; // badges (v10.09, K174): sezon sonu lig rozetleri (ilk 3) // skinUses/grants (v9.88): satın alınmış kullanım hakları, karakter sahipliğiyle ücretsiz skinler // arenas (v9.86): açılmış mekânlar · league (v9.87): bu sezonun Döngü Puanı özeti
 }
 function takeView(p) { var v = publicView(p), dirty = false; if (p.skinGiftNew) { delete p.skinGiftNew; dirty = true; } if (p.badgeNew) { delete p.badgeNew; dirty = true; } return { view: v, dirty: dirty }; } // v10.09: yeni lig rozeti bildirimi de bir kez // hoş geldin bildirimi bir kez: bayrak ilk görünümle düşer (kayıt çağıranın tek yazmasıyla)
 function create(body, cb) {
@@ -267,9 +268,50 @@ function findByRec(code, cb) {
   if (DB) return DB.query("SELECT data FROM players WHERE data->>'rec' = $1 LIMIT 1", [code]).then(function (r) { cb(null, r.rows[0] ? r.rows[0].data : null); }).catch(cb);
   var hit = null; Object.keys(mem).some(function (k) { if (mem[k] && mem[k].rec === code) { hit = mem[k]; return true; } return false; }); cb(null, hit);
 }
+// ---- v10.23 (K243): ebeveyn kilidi. 4 haneli şifre; hesapta yalnız tuzlu özeti durur (şifrenin kendisi saklanmaz, hiçbir yanıtta ve indirilen dosyada özet de gitmez).
+// buy: ödeme penceresinden önce şifre sorulur (uygulama sorar, sunucu denetler) · dm: özel mesaj ve arkadaş ekleme kapalı (sunucuda) · kilit varken
+// kurtarma kodu, hesap silme ve kilidin kendisi şifre ister. 5 yanlış denemeden sonra 10 dakika beklenir. Unutulursa yönetim kaldırır (/yonetim/oyuncular).
+var PAR_MAX = 5, PAR_WAIT = parseInt(process.env.PARENT_WAIT_MS) || 10 * 60000, parTries = {};
+function parHash(pin, salt) { return crypto.scryptSync(String(pin), String(salt), 24, { N: 4096 }).toString('hex'); }
+function parPin(x) { var s = typeof x === 'string' ? x.trim() : ''; return /^\d{4}$/.test(s) ? s : ''; }
+function parentView(p) { return p.parent ? { buy: !!p.parent.buy, dm: !!p.parent.dm } : null; }
+function parentReset(id) { delete parTries[id]; }
+function parentCheck(p, pin) { // null: kilit yok ya da şifre doğru; aksi hâlde hata
+  if (!p.parent) return null;
+  var now = Date.now(), t = parTries[p.id]; if (t && now - t.at > PAR_WAIT) { delete parTries[p.id]; t = null; }
+  if (t && t.n >= PAR_MAX) return new Error('Çok fazla yanlış deneme; 10 dakika sonra yeniden dene.');
+  if (pin == null || pin === '') return new Error('Ebeveyn şifresi gerekli.');
+  var v = parPin(pin), h = v ? Buffer.from(parHash(v, p.parent.s), 'hex') : null, k = Buffer.from(String(p.parent.h), 'hex');
+  if (h && h.length === k.length && crypto.timingSafeEqual(h, k)) { delete parTries[p.id]; return null; }
+  if (Object.keys(parTries).length > 5000) parTries = {};
+  t = parTries[p.id] || (parTries[p.id] = { n: 0 }); t.n++; t.at = now;
+  return new Error(t.n >= PAR_MAX ? 'Çok fazla yanlış deneme; 10 dakika sonra yeniden dene.' : 'Şifre yanlış. Kalan deneme: ' + (PAR_MAX - t.n) + '.');
+}
+function parentSet(p, pin) { var s = crypto.randomBytes(8).toString('hex'); p.parent = p.parent || { at: Date.now() }; p.parent.s = s; p.parent.h = parHash(pin, s); }
+function parent(body, cb) { // POST /api/parent {id, token, op: set | check | update | off, pin, yeni?, buy?, dm?}
+  lockedAuth(body, cb, function (p, fin) {
+    var op = String(body.op || ''), done = function () { return { ok: true, player: publicView(p) }; };
+    if (op === 'set') {
+      if (p.parent) return fin(new Error('Ebeveyn kilidi zaten kurulu.')); var pin = parPin(body.pin); if (!pin) return fin(new Error('Şifre 4 rakam olmalı.'));
+      if (!body.buy && !body.dm) return fin(new Error('En az bir seçeneği işaretle.'));
+      parentSet(p, pin); p.parent.buy = !!body.buy; p.parent.dm = !!body.dm; return fin(null, done, true);
+    }
+    if (!p.parent) return fin(new Error('Ebeveyn kilidi kurulu değil.'));
+    var bad = parentCheck(p, body.pin); if (bad) return fin(bad);
+    if (op === 'check') return fin(null, { ok: true });
+    if (op === 'off') { delete p.parent; return fin(null, done, true); }
+    if (op === 'update') {
+      if (body.yeni != null && body.yeni !== '') { var np = parPin(body.yeni); if (!np) return fin(new Error('Şifre 4 rakam olmalı.')); parentSet(p, np); }
+      if (typeof body.buy === 'boolean') p.parent.buy = body.buy; if (typeof body.dm === 'boolean') p.parent.dm = body.dm;
+      return fin(null, done, true);
+    }
+    fin(new Error('yok'));
+  });
+}
 function recoveryGet(body, cb) { // POST /api/recovery/get {id, token} → {code}; ilk istekte üretilir, sonra aynı kod
   lockedAuth(body, cb, function (p, fin) {
     if (p.bot) return fin(new Error('Bu hesap için kurtarma kodu yok.'));
+    var pl = parentCheck(p, body.pin); if (pl) return fin(pl); // v10.23
     if (p.rec) return fin(null, { code: p.rec });
     p.rec = newRecCode(); p.recAt = Date.now(); fin(null, function () { return { code: p.rec }; }, true);
   });
@@ -277,6 +319,7 @@ function recoveryGet(body, cb) { // POST /api/recovery/get {id, token} → {code
 function recoveryRotate(body, cb) { // POST /api/recovery/rotate {id, token} → {code, token}: yeni kod + yeni hesap anahtarı (eski kod ve öteki cihazlar geçersiz)
   lockedAuth(body, cb, function (p, fin) {
     if (p.bot) return fin(new Error('Bu hesap için kurtarma kodu yok.'));
+    var pl = parentCheck(p, body.pin); if (pl) return fin(pl); // v10.23
     p.rec = newRecCode(); p.recAt = Date.now(); p.token = newToken();
     fin(null, function () { return { code: p.rec, token: p.token }; }, true);
   });
@@ -444,10 +487,11 @@ function handleHttp(req, res, url) {
   req.on('end', function () {
     var body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) {}
     var done = function (e, out) {
+      if (!e) Baglanti.who(req, url, body, out); // v10.23: hesabı doğrulanmış istekte oyuncu kimliği
       res.writeHead(e ? 400 : 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(e ? { error: e.message } : out));
     };
-    var fn = { '/api/guest': create, '/api/me': me, '/api/bonus': bonus, '/api/buy': buy, '/api/result': result, '/api/tutorial': tutorial, '/api/skinuse': skinUse, '/api/lig': leaderboard, '/api/recovery/get': recoveryGet, '/api/recovery/rotate': recoveryRotate, '/api/recover': recover }[url]; // v10.18: kurtarma kodu
+    var fn = { '/api/guest': create, '/api/me': me, '/api/bonus': bonus, '/api/buy': buy, '/api/result': result, '/api/tutorial': tutorial, '/api/skinuse': skinUse, '/api/lig': leaderboard, '/api/recovery/get': recoveryGet, '/api/recovery/rotate': recoveryRotate, '/api/recover': recover, '/api/parent': parent /* v10.23 */ }[url]; // v10.18: kurtarma kodu
     if (!fn) { for (var i = 0; i < routes.length; i++) if (url.indexOf(routes[i].prefix) === 0) { try { routes[i].fn(url, body, done); } catch (ex) { done(ex); } return; } res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"error":"yok"}'); return; }
     fn(body, done, req);
   });
@@ -528,4 +572,4 @@ function introCount(p) { return Economy.bakCharges(ownedIntroVals(p).length, p.o
 function paidLeft(p, id) { return (p && p.skinUses && p.skinUses[id]) || 0; }
 function usePaidSkin(p, id) { if (!(paidLeft(p, id) > 0)) return false; p.skinUses[id]--; return true; }
 function ownsIntro(p, val) { return ownedIntroVals(p).indexOf(val) >= 0; } // satın alınmış ya da karakter sahipliğiyle açılmış
-module.exports = { get: get, remove: remove, scrubMatchLog: scrubMatchLog, inactiveIds: inactiveIds, sweepTries: sweepTries, recTriesN: function () { return Object.keys(recTries).length; }, /* v10.22 */ search: search, adminEdit: adminEdit, catalogItem: catalogItem, catalogList: catalogList, /* v10.07 (K164) yönetim */ addNotice: addNotice, CONSENT_V: CONSENT_V, /* v10.01 */ /* v9.93: sosyal modül (ad/görünüm/seviye özeti) */ lastWipe: function () { return lastWipe; }, withLock: withLock, leagueChanged: leagueChanged, leaderboard: leaderboard, logMatch: logMatch, matchCounts: matchCounts, matchSummary: matchSummary, cleanCosmetics: cleanCosmetics, cleanAvatar: cleanAvatar, ensureSkinGift: ensureSkinGift, freeLeft: freeLeft, useFreeSkin: useFreeSkin, skinIds: skinIds, init: init, handleHttp: handleHttp, route: route, save: put, db: function () { return DB; }, auth: auth, ownsIntro: ownsIntro, introCount: introCount, ownedActions: ownedActions, paidLeft: paidLeft, usePaidSkin: usePaidSkin, grant: grant, releaseEscrows: releaseEscrows, levelOf: levelOf, publicView: publicView, Economy: Economy, modeName: function () { return mode; }, count: function (cb) { if (DB) DB.query("SELECT count(*)::int AS n FROM players WHERE (data->>'bot') IS DISTINCT FROM 'true'").then(function (r) { cb(r.rows[0].n); }).catch(function () { cb(-1); }); else cb(Object.keys(mem).filter(function (k) { return mem[k] && !mem[k].bot; }).length); }, /* v10.09 (K171): gizli bot hesapları sayılmaz */ listBots: listBots, metaGet: metaGet, metaSet: metaSet, awardSeasonBadges: awardSeasonBadges };
+module.exports = { get: get, remove: remove, parentCheck: parentCheck, parentReset: parentReset, /* v10.23 (K243) */ scrubMatchLog: scrubMatchLog, inactiveIds: inactiveIds, sweepTries: sweepTries, recTriesN: function () { return Object.keys(recTries).length; }, /* v10.22 */ search: search, adminEdit: adminEdit, catalogItem: catalogItem, catalogList: catalogList, /* v10.07 (K164) yönetim */ addNotice: addNotice, CONSENT_V: CONSENT_V, /* v10.01 */ /* v9.93: sosyal modül (ad/görünüm/seviye özeti) */ lastWipe: function () { return lastWipe; }, withLock: withLock, leagueChanged: leagueChanged, leaderboard: leaderboard, logMatch: logMatch, matchCounts: matchCounts, matchSummary: matchSummary, cleanCosmetics: cleanCosmetics, cleanAvatar: cleanAvatar, ensureSkinGift: ensureSkinGift, freeLeft: freeLeft, useFreeSkin: useFreeSkin, skinIds: skinIds, init: init, handleHttp: handleHttp, route: route, save: put, db: function () { return DB; }, auth: auth, ownsIntro: ownsIntro, introCount: introCount, ownedActions: ownedActions, paidLeft: paidLeft, usePaidSkin: usePaidSkin, grant: grant, releaseEscrows: releaseEscrows, levelOf: levelOf, publicView: publicView, Economy: Economy, modeName: function () { return mode; }, count: function (cb) { if (DB) DB.query("SELECT count(*)::int AS n FROM players WHERE (data->>'bot') IS DISTINCT FROM 'true'").then(function (r) { cb(r.rows[0].n); }).catch(function () { cb(-1); }); else cb(Object.keys(mem).filter(function (k) { return mem[k] && !mem[k].bot; }).length); }, /* v10.09 (K171): gizli bot hesapları sayılmaz */ listBots: listBots, metaGet: metaGet, metaSet: metaSet, awardSeasonBadges: awardSeasonBadges };

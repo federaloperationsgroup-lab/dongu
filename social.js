@@ -157,7 +157,7 @@ function exportAccount(me, cb0) { // "Verilerimi indir": hesap kaydı (anahtar h
       Iap.mine(me.id, function (e3, rows) { if (e3) return cb0(e3);
         out.satinalmalar = rows.map(function (x) { return { siparis: x.tx, urun: x.name, icerik: x.desc, altin: x.gold, urunler: x.items, magaza: x.store, tutar: x.info && x.info.price || (x.price == null ? null : x.price + ' ' + (x.currency || '')), zaman: x.at, durum: x.status === 'refunded' ? 'iade edildi' : 'teslim edildi', onbilgilendirme: x.info }; });
         cb0(null, out); }); }); };
-  var acc = Object.assign({}, me); delete acc.token; delete acc.rec; // v10.18: kurtarma kodu da anahtar gibi gizlidir, indirilen dosyaya girmez
+  var acc = Object.assign({}, me); delete acc.token; delete acc.rec; if (acc.parent) acc.parent = { satinAlmaSifreli: !!acc.parent.buy, mesajKapali: !!acc.parent.dm, zaman: acc.parent.at }; /* v10.23: şifrenin özeti dosyaya girmez */ // v10.18: kurtarma kodu da anahtar gibi gizlidir, indirilen dosyaya girmez
   listRels(me.id, function (e, rels) { if (e) return cb(e);
     listBlocks(me.id, function (e2, blocks) { if (e2) return cb(e2);
       allMsgs(me.id, function (e3, msgs) { if (e3) return cb(e3);
@@ -188,7 +188,7 @@ function deleteAccount(id, why, cb) { // hesap, arkadaşlık/engel, mesajlar ve 
     .catch(function (e) { logErr('hesap silme', e); cb(e); });
 }
 function opExport(me, body, cb) { if (!rate('exp:' + me.id, 5, 600000)) return cb(new Error('Çok sık indirme isteği; biraz bekle.')); exportAccount(me, cb); }
-function opDelete(me, body, cb) { if (body.confirm !== 'SIL') return cb(new Error('Silme onayı eksik.')); deleteAccount(me.id, 'oyuncu', cb); }
+function opDelete(me, body, cb) { if (body.confirm !== 'SIL') return cb(new Error('Silme onayı eksik.')); var pl = Accounts.parentCheck ? Accounts.parentCheck(me, body.pin) : null; if (pl) return cb(pl); /* v10.23 */ deleteAccount(me.id, 'oyuncu', cb); }
 function reportCount(cb) { // /durum için
   if (DB) return DB.query('SELECT count(*)::int AS n FROM reports').then(function (r) { cb(r.rows[0].n); }).catch(function () { cb(0); });
   try { cb(fs.readFileSync(path.join(DATA, 'reports.jsonl'), 'utf8').split('\n').filter(function (l) { return l && l.indexOf('"kapat"') < 0; }).length); } catch (e) { cb(0); }
@@ -209,11 +209,11 @@ function isOnline(id) { return !!(online[id] && online[id].some(function (w) { r
 function push(id, obj, except) { var l = online[id]; if (!l) return; var s = JSON.stringify(Object.assign({ t: 'social' }, obj)); l.forEach(function (w) { if (w !== except && w.readyState === 1) { try { w.send(s); } catch (e) {} } }); }
 function hello(ws, acc, cb) { // sosyal soket: hesap doğrulanır, çevrim içi sayılır; cevap: bekleyen istek ve okunmamış sayıları
   if (!acc || !validId(acc.id)) return cb(new Error('Hesap bulunamadı; yeniden giriş gerekli.'));
-  Accounts.auth(acc, function (e, p) { if (e || !p) return cb(e || new Error('Hesap bulunamadı; yeniden giriş gerekli.')); attach(p.id, ws); summary(p.id, function (e2, sm) { cb(null, sm || { requests: 0, unread: 0 }); }); });
+  Accounts.auth(acc, function (e, p) { if (e || !p) return cb(e || new Error('Hesap bulunamadı; yeniden giriş gerekli.')); attach(p.id, ws); summary(p, function (e2, sm) { cb(null, sm || { requests: 0, unread: 0 }); }); });
 }
-function summary(id, cb) { // rozet için: gelen istek sayısı + okunmamış mesaj toplamı
-  listRels(id, function (e, rels) { if (e) return cb(e); var reqs = rels.filter(function (r) { return r.state === 'pending' && r.by !== id; }).length;
-    unreadBy(id, function (e2, u) { if (e2) return cb(e2); var tot = 0; Object.keys(u).forEach(function (k) { tot += u[k]; }); cb(null, { requests: reqs, unread: tot }); }); });
+function summary(me, cb) { // rozet için: gelen istek sayısı + okunmamış mesaj toplamı
+  var id = me.id; listRels(id, function (e, rels) { if (e) return cb(e); var reqs = rels.filter(function (r) { return r.state === 'pending' && r.by !== id; }).length;
+    unreadOf(me, function (e2, u) { if (e2) return cb(e2); var tot = 0; Object.keys(u).forEach(function (k) { tot += u[k]; }); cb(null, { requests: reqs, unread: tot }); }); });
 }
 
 // ---------- oyuncu özeti (yanıtlarda yalnız ad, görünüm, seviye) ----------
@@ -230,6 +230,17 @@ function targetOf(body, me, cb) { // hedef: geçerli, var olan, kendisi olmayan 
   if (t === me.id) return cb(new Error('Kendine istek gönderemezsin.'));
   Accounts.get(t, function (e, p) { if (e) return cb(e); if (!p) return cb(new Error('Oyuncu bulunamadı: kodu kontrol et.')); cb(null, p); });
 }
+// v10.23 (K242): özel mesaj sunucudan kapatılabilir (SOHBET=0). (K243): ebeveyn kilidinde "mesaj" seçiliyse o hesapla iki yönde yazışılamaz, arkadaş eklenemez.
+function chatOn() { return require('./economy.js').CONFIG.features.sohbet !== false; }
+function dmLocked(p) { return !!(p && p.parent && p.parent.dm); }
+function chatShut(me) { return !chatOn() ? 'Özel mesaj şu an kapalı.' : dmLocked(me) ? 'Mesaj ve arkadaş ekleme ebeveyn kilidiyle kapalı.' : ''; }
+function shutErr(t, code) { var e = new Error(t); e.code = code; return e; }
+function dmAllowed(me, p, cb) { // mesaj izni: anahtar açık, iki tarafta da ebeveyn kilidi yok, arkadaş ve engel yok
+  var sh = chatShut(me); if (sh) return cb(null, false, 'closed', sh);
+  if (dmLocked(p)) return cb(null, false, 'closed', 'Bu oyuncu mesaj almıyor.');
+  friendsBetween(me.id, p.id, cb);
+}
+function unreadOf(me, cb) { if (chatShut(me)) return cb(null, {}); unreadBy(me.id, cb); } // kapalıyken okunmamış mesaj rozeti çıkmaz
 function friendsBetween(me, peer, cb) { // mesaj izni: arkadaş ve iki yönde engel yok
   getRel(me, peer, function (e, rel) { if (e) return cb(e); blocksBetween(me, peer, function (e2, bl) { if (e2) return cb(e2);
     if (bl.xy) return cb(null, false, 'blocked', 'Bu kişiyi engelledin. Mesaj için önce engeli kaldır.');
@@ -240,7 +251,7 @@ function friendsBetween(me, peer, cb) { // mesaj izni: arkadaş ve iki yönde en
 function opMe(me, body, cb) {
   listRels(me.id, function (e, rels) { if (e) return cb(e);
     listBlocks(me.id, function (e2, blocked) { if (e2) return cb(e2);
-      unreadBy(me.id, function (e3, unread) { if (e3) return cb(e3);
+      unreadOf(me, function (e3, unread) { if (e3) return cb(e3);
         var ids = {}; rels.forEach(function (r) { ids[other(r, me.id)] = 1; }); blocked.forEach(function (b) { ids[b] = 1; });
         briefs(Object.keys(ids), function (e4, B) { if (e4) return cb(e4);
           var friends = [], inn = [], out = [];
@@ -254,11 +265,13 @@ function opState(me, body, cb) {
   targetOf(body, me, function (e, p) { if (e) { if (/Kendine/.test(e.message)) return cb(null, { state: 'self' }); return cb(e); }
     getRel(me.id, p.id, function (e2, rel) { if (e2) return cb(e2); blocksBetween(me.id, p.id, function (e3, bl) { if (e3) return cb(e3);
       var st = bl.xy ? 'blocked' : relState(rel, me.id); // karşı tarafın engeli söylenmez ('none' görünür; istek genel hatayla reddedilir)
-      unreadBy(me.id, function (e4, u) { cb(null, { state: st, target: brief(p), online: st === 'friends' ? isOnline(p.id) : undefined, unread: st === 'friends' ? ((u || {})[p.id] || 0) : 0, venue: st === 'friends' ? venueOf(p.id) : undefined }); }); }); }); });
+      unreadOf(me, function (e4, u) { cb(null, { state: st, target: brief(p), online: st === 'friends' ? isOnline(p.id) : undefined, unread: st === 'friends' ? ((u || {})[p.id] || 0) : 0, venue: st === 'friends' ? venueOf(p.id) : undefined }); }); }); }); });
 }
 function opRequest(me, body, cb) {
+  if (dmLocked(me)) return cb(shutErr('Mesaj ve arkadaş ekleme ebeveyn kilidiyle kapalı.', 'closed')); // v10.23
   if (!rate('req:' + me.id, 10, 60000)) return cb(new Error('Çok sık istek gönderdin; biraz bekle.'));
   targetOf(body, me, function (e, p) { if (e) return cb(e);
+    if (dmLocked(p)) return cb(shutErr('Bu oyuncu arkadaşlık isteği almıyor.', 'closed'));
     blocksBetween(me.id, p.id, function (e2, bl) { if (e2) return cb(e2);
       if (bl.xy) return cb(new Error('Bu kişiyi engelledin. Önce engeli kaldır.'));
       if (bl.yx) return cb(new Error('Bu kişiye şu anda istek gönderilemiyor.'));
@@ -279,7 +292,8 @@ function opRequest(me, body, cb) {
   });
 }
 function opAccept(me, body, cb) {
-  targetOf(body, me, function (e, p) { if (e) return cb(e);
+  if (dmLocked(me)) return cb(shutErr('Mesaj ve arkadaş ekleme ebeveyn kilidiyle kapalı.', 'closed')); // v10.23
+  targetOf(body, me, function (e, p) { if (e) return cb(e); if (dmLocked(p)) return cb(shutErr('Bu oyuncu arkadaşlık isteği almıyor.', 'closed'));
     getRel(me.id, p.id, function (e2, rel) { if (e2) return cb(e2);
       if (!rel || rel.state !== 'pending' || rel.by !== p.id) return cb(new Error('Bu kişiden bekleyen istek yok.'));
       blocksBetween(me.id, p.id, function (e3, bl) { if (e3) return cb(e3); if (bl.xy || bl.yx) return cb(new Error('Bu istek artık kabul edilemez.'));
@@ -325,11 +339,12 @@ function cleanText(s, max) { return String(s == null ? '' : s).replace(/[\u0000-
 function muteText(t) { var d = new Date(t + 3 * 3600000); return ('0' + d.getUTCDate()).slice(-2) + '.' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + ' ' + ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
 function opSend(me, body, cb) {
   if (me.muteUntil && me.muteUntil > now()) { var em = new Error('Mesaj göndermen ' + muteText(me.muteUntil) + ' saatine kadar kapalı (topluluk kuralları).'); em.code = 'muted'; return cb(em); } // v10.11 (K178): yönetici 24 saat mesaj yasağı
+  var sh = chatShut(me); if (sh) return cb(shutErr(sh, 'closed')); // v10.23
   var to = body && typeof body.to === 'string' ? body.to.trim() : ''; if (!validId(to) || to === me.id) return cb(new Error('Geçersiz alıcı.'));
   var text = cleanText(body.body, MSG_MAX + 1); if (!text) return cb(new Error('Boş mesaj gönderilemez.')); if (text.length > MSG_MAX) return cb(new Error('Mesaj en çok ' + MSG_MAX + ' karakter.'));
   var cid = typeof body.cid === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(body.cid) ? body.cid : crypto.randomBytes(8).toString('hex');
   Accounts.get(to, function (e, p) { if (e) return cb(e); if (!p) return cb(new Error('Oyuncu bulunamadı.'));
-    friendsBetween(me.id, to, function (e2, ok, why, text2) { if (e2) return cb(e2); if (!ok) { var er = new Error(text2); er.code = why; return cb(er); }
+    dmAllowed(me, p, function (e2, ok, why, text2) { if (e2) return cb(e2); if (!ok) { var er = new Error(text2); er.code = why; return cb(er); }
       var conv = pairKey(me.id, to), m = { conv: conv, sender: me.id, recipient: to, cid: cid, body: text, at: now() };
       addMsg(m, function (e3, stored, dup) { if (e3) return cb(e3); if (!stored) return cb(new Error('Mesaj kaydedilemedi.'));
         if (dup) return cb(null, { msg: stored, dup: true });
@@ -343,14 +358,16 @@ function dropMsg(m, cb) {
   S.dm.msgs = S.dm.msgs.filter(function (x) { return x.id !== m.id; }); dirty(); cb();
 }
 function opHistory(me, body, cb) { // yalnız taraflar: sohbet anahtarı isteyenin kimliğinden türetilir; başkasının sohbetine erişim yolu yok
+  var sh = chatShut(me); if (sh) return cb(shutErr(sh, 'closed')); // v10.23
   var peer = body && typeof body.peer === 'string' ? body.peer.trim() : ''; if (!validId(peer) || peer === me.id) return cb(new Error('Geçersiz sohbet.'));
   var before = parseInt(body.before, 10) || null, limit = Math.max(1, Math.min(PAGE_MAX, parseInt(body.limit, 10) || PAGE));
   Accounts.get(peer, function (e, p) { if (e) return cb(e); if (!p) return cb(new Error('Oyuncu bulunamadı.'));
     history(pairKey(me.id, peer), before, limit, function (e2, msgs, more) { if (e2) return cb(e2);
-      friendsBetween(me.id, peer, function (e3, ok, why, text) { if (e3) return cb(e3);
+      dmAllowed(me, p, function (e3, ok, why, text) { if (e3) return cb(e3);
         blocksBetween(me.id, peer, function (e4, bl) { cb(null, { peer: brief(p), msgs: msgs, more: more, canSend: ok, why: why, whyText: text, blocked: !!(bl && bl.xy), online: ok ? isOnline(peer) : false }); }); }); }); });
 }
 function opRead(me, body, cb) { // sohbet açılınca gelenler okundu; karşı tarafa 'read' bildirimi (okundu işareti)
+  var sh = chatShut(me); if (sh) return cb(shutErr(sh, 'closed')); // v10.23
   var peer = body && typeof body.peer === 'string' ? body.peer.trim() : ''; if (!validId(peer) || peer === me.id) return cb(new Error('Geçersiz sohbet.'));
   markRead(pairKey(me.id, peer), me.id, function (e, ids) { if (e) return cb(e); if (ids.length) { push(peer, { ev: 'read', by: me.id, ids: ids }); push(me.id, { ev: 'readSelf', peer: peer }); } cb(null, { ok: true, n: ids.length }); });
 }

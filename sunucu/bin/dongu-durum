@@ -9,6 +9,7 @@ PGV=$(cd / && sudo -u postgres psql -X -Atc 'show server_version' 2>/dev/null | 
 if [ -n "$PGV" ]; then echo "Veritabanı         : çalışıyor · PostgreSQL $PGV"; else echo "Veritabanı         : ÇALIŞMIYOR (ayrıntı: systemctl status postgresql)"; fi
 echo "Web sunucusu       : $(st caddy)"
 echo "Kendiliğinden güncelleme: $(st dongu-guncelle.timer) · gecelik yedek: $(st dongu-yedek.timer)"
+if [ -x "$(command -v dongu-kayit)" ]; then echo "Yasal bağlantı kaydı: $(dongu-kayit 2>/dev/null | sed 's/^Yasal bağlantı kaydı: //' || true) · gece işi: $(st dongu-kayit.timer)"; fi
 if ufw status 2>/dev/null | head -1 | grep -qi 'active' && ! ufw status 2>/dev/null | head -1 | grep -qi 'inactive'; then echo "Güvenlik duvarı    : açık"; else echo "Güvenlik duvarı    : KAPALI"; fi
 if D=$(curl -fsS -m 5 "http://127.0.0.1:${PORT}/durum" 2>/dev/null); then echo "Oyun durumu        :"; echo "$D" | tr '\n' ' ' | cut -c1-900 | fold -s -w 110 | sed 's/^/   /'
 else echo "Oyun durumu        : sunucu yanıt vermiyor (ayrıntı: journalctl -u dongu -n 30)"; fi

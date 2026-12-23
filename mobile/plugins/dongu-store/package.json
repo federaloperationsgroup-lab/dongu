@@ -1,11 +1,13 @@
 {
   "name": "dongu-store",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Döngü mağaza eklentisi: Google Play Faturalandırma'ya doğrudan bağlanır (aracı hizmet yok). Ürün fiyatı, satın alma, bekleyen satın almalar, tüketme; v1.1: metni dosya olarak kaydetme ve Google Play puan penceresi.",
   "license": "UNLICENSED",
   "capacitor": {
-    "android": { "src": "android" }
+    "android": {
+      "src": "android"
+    }
   },
   "peerDependencies": {
     "@capacitor/core": ">=8.0.0"

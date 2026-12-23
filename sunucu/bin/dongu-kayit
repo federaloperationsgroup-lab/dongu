@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Yasal bağlantı kaydı (5651 sayılı Kanun m. 5/3: yer sağlayıcı trafik bilgisini bir yıl, doğruluğunu ve gizliliğini koruyarak saklar).
+# Oyun sunucusu her bağlantıyı gunluk/ klasörüne yazar (server/baglanti.js). Bu komut her gece biten günü kapatır: özetini (SHA-256) alır, özetleri
+# birbirine zincirler, zaman damgası ister, dosyayı sıkıştırıp yalnız yöneticinin okuyabildiği arsiv/ klasörüne taşır ve bir yılı dolanı siler.
+#   dongu-kayit                     → durum (gizli bilgi ve kayıt içeriği göstermez; ekran görüntüsü paylaşılabilir)
+#   dongu-kayit gece                → biten günleri kapat (zamanlayıcı her gece 00.20'de çalıştırır)
+#   dongu-kayit denetle             → arşivdeki her dosyayı özetiyle karşılaştırır (sonradan değişmiş mi)
+#   dongu-kayit ara İLKGÜN SONGÜN [metin]
+#                                   → yalnız resmî makam yazıyla istediğinde: iki gün arasındaki kayıtları (metin verilirse yalnız içinde o geçenleri:
+#                                     oyuncu kimliği ya da IP adresi) yöneticiye açık bir dosyaya çıkarır. Kayıt içeriğini ekrana yazmaz.
+set -euo pipefail
+D=${DONGU_KAYIT:-/var/log/dongu-baglanti}; GUN=${DONGU_KAYIT_GUN:-366}; OUT=${DONGU_KAYIT_CIKTI:-/root}
+TSA=${DONGU_TSA-"https://freetsa.org/tsr http://timestamp.digicert.com"}   # zaman damgası veren adresler: yalnız dosyanın özeti gider, kayıt gitmez
+G=$D/gunluk; A=$D/arsiv; Z=$D/ozet.txt
+bugun() { echo "${DONGU_BUGUN:-$(date -u -d '+3 hours' +%F)}"; }   # Türkiye saati
+gunonce() { date -u -d "$(bugun) -$1 days" +%F; }
+[ -d "$G" ] || { echo "Bağlantı kaydı klasörü yok ($D). Kurulum (kur.sh) çalıştırılmalı."; exit 1; }
+umask 077
+
+damga() { # $1: gün dosyasının adı (uzantısız), $2: özet
+  local n="$1" h="$2" u
+  [ -s "$A/$n.tsr" ] && return 0
+  openssl ts -query -digest "$h" -sha256 -cert -out "$A/$n.tsq" 2>/dev/null || return 1
+  for u in $TSA; do
+    if curl -fsS -m 20 -H 'Content-Type: application/timestamp-query' --data-binary "@$A/$n.tsq" -o "$A/$n.tsr.tmp" "$u" 2>/dev/null && openssl ts -reply -in "$A/$n.tsr.tmp" -text 2>/dev/null | grep -q 'Status: Granted'; then
+      mv "$A/$n.tsr.tmp" "$A/$n.tsr"; chmod 400 "$A/$n.tsr"; rm -f "$A/$n.tsq"; return 0
+    fi
+  done
+  rm -f "$A/$n.tsr.tmp" "$A/$n.tsq"; return 1
+}
+
+gece() {
+  local T f d n h s b onceki satir z i eksik=0 kapanan=0 silinen=0
+  T=$(bugun); install -d -m 700 "$A"; touch "$Z"; chmod 600 "$Z"
+  for f in $(find "$G" -maxdepth 1 -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log' -size +0 | sort); do
+    d=$(basename "$f" .log); [[ "$d" < "$T" ]] || continue
+    n=$d; i=2; while [ -e "$A/$n.log.gz" ]; do n="$d.$i"; i=$((i + 1)); done   # gün kapandıktan sonra gelen satırlar (saat düzeltmesi gibi) ayrı dosya olur
+    h=$(sha256sum < "$f" | cut -d' ' -f1); s=$(wc -l < "$f"); b=$(stat -c %s "$f")
+    gzip -9 -c "$f" > "$A/$n.log.gz.tmp"
+    [ "$(gzip -dc "$A/$n.log.gz.tmp" | sha256sum | cut -d' ' -f1)" = "$h" ] || { rm -f "$A/$n.log.gz.tmp"; echo "HATA: $n sıkıştırılırken bozuldu; dosya yerinde bırakıldı."; exit 1; }
+    mv "$A/$n.log.gz.tmp" "$A/$n.log.gz"; chmod 400 "$A/$n.log.gz"
+    onceki=$(tail -n 1 "$Z" | awk '{print $5}'); satir="$n $h $b $s"; z=$(printf '%s %s' "${onceki:-0}" "$satir" | sha256sum | cut -d' ' -f1)
+    printf '%s %s\n' "$satir" "$z" >> "$Z"; rm -f "$f"; kapanan=$((kapanan + 1))
+  done
+  while read -r n h b s z; do   # damgası alınamamış son 30 gün yeniden denenir
+    [ -n "$n" ] && [ -e "$A/$n.log.gz" ] && [ ! -s "$A/$n.tsr" ] && [[ "${n:0:10}" > "$(gunonce 31)" ]] || continue
+    if [ "$eksik" -ge 2 ] || ! damga "$n" "$h"; then eksik=$((eksik + 1)); fi   # iki gün üst üste alınamadıysa hizmet kapalıdır; kalanlar yarın denenir
+  done < "$Z"
+  local son; son=$(gunonce "$GUN")
+  for f in $(find "$A" -maxdepth 1 -name '[0-9]*.log.gz' | sort); do
+    n=$(basename "$f" .log.gz); [[ "${n:0:10}" < "$son" ]] || continue
+    rm -f "$f" "$A/$n.tsr"; silinen=$((silinen + 1))   # özet satırı kalır (kişisel veri içermez)
+  done
+  echo "bağlantı kaydı: $kapanan gün kapatıldı, $silinen gün süresi dolduğu için silindi, zaman damgası eksik $eksik gün"
+}
+
+denetle() {
+  local n h b s z onceki=0 bek iyi=0 kotu=0 yok=0 son; son=$(gunonce "$GUN"); [ -s "$Z" ] || { echo "Henüz kapatılmış gün yok."; return 0; }
+  while read -r n h b s z; do
+    bek=$(printf '%s %s' "$onceki" "$n $h $b $s" | sha256sum | cut -d' ' -f1); [ "$bek" = "$z" ] || { echo "ZİNCİR BOZUK: $n"; kotu=$((kotu + 1)); }; onceki=$z
+    if [ -e "$A/$n.log.gz" ]; then if [ "$(gzip -dc "$A/$n.log.gz" 2>/dev/null | sha256sum | cut -d' ' -f1)" = "$h" ]; then iyi=$((iyi + 1)); else echo "DEĞİŞMİŞ: $n"; kotu=$((kotu + 1)); fi
+    elif ! [[ "${n:0:10}" < "$son" ]]; then echo "EKSİK: $n"; yok=$((yok + 1)); fi
+  done < "$Z"
+  echo "Denetim: $iyi gün sağlam, $kotu sorun, $yok eksik."; [ $((kotu + yok)) = 0 ]
+}
+
+ara() {
+  local bas="${1:-}" bit="${2:-}" met="${3:-}" r='^[0-9]{4}-[0-9]{2}-[0-9]{2}$' F f n
+  [[ "$bas" =~ $r && "$bit" =~ $r ]] && ! [[ "$bas" > "$bit" ]] || { echo "Kullanım: dongu-kayit ara 2027-01-15 2027-01-16 [oyuncu kimliği ya da IP adresi]"; exit 1; }
+  F="$OUT/baglanti-kaydi-$(date -u -d '+3 hours' +%Y%m%d-%H%M%S).txt"; : > "$F"; chmod 600 "$F"
+  for f in $(find "$A" "$G" -maxdepth 1 \( -name '[0-9]*.log.gz' -o -name '[0-9]*.log' \) -printf '%f %p\n' 2>/dev/null | sort | cut -d' ' -f2-); do
+    n=$(basename "$f"); n=${n:0:10}; [[ "$n" < "$bas" || "$n" > "$bit" ]] && continue
+    case "$f" in *.gz) gzip -dc "$f";; *) cat "$f";; esac | { if [ -n "$met" ]; then grep -F -- "\"$met\"" || true; else cat; fi; } >> "$F"
+  done
+  echo "$(wc -l < "$F") kayıt bulundu. Dosya (yalnız yönetici okur): $F"
+  echo "Bu dosya yalnız yazılı isteği yapan makama verilir; iş bitince silinir: rm $F"
+}
+
+durum() {
+  local ilk son n dm sn; ilk=$(find "$A" -maxdepth 1 -name '[0-9]*.log.gz' -printf '%f\n' 2>/dev/null | sort | sed -n '1p' | cut -c1-10); son=$(find "$A" -maxdepth 1 -name '[0-9]*.log.gz' -printf '%f\n' 2>/dev/null | sort | tail -1 | cut -c1-10)
+  n=$(find "$A" -maxdepth 1 -name '[0-9]*.log.gz' 2>/dev/null | wc -l); dm=$(find "$A" -maxdepth 1 -name '[0-9]*.tsr' 2>/dev/null | wc -l); sn=$(cat "$G/$(bugun).log" 2>/dev/null | wc -l)
+  local uy=""; if tail -n 200 "$G/$(bugun).log" 2>/dev/null | grep -q '"kaynakPort":0'; then uy=" · UYARI: kaynak port bilgisi gelmiyor (web sunucusu ayarı: dongu-alan)"; fi   # port, kanunun istediği alanlardandır
+  if [ "$n" = 0 ]; then echo "bugün $sn satır; henüz kapatılmış gün yok$uy"; else echo "bugün $sn satır; arşivde $n gün ($ilk – $son), zaman damgalı $dm gün$uy"; fi
+}
+
+case "${1:-}" in
+  "") echo "Yasal bağlantı kaydı: $(durum)";;
+  gece) gece;;
+  denetle) denetle;;
+  ara) shift; ara "$@";;
+  *) echo "Bilinmeyen seçenek. Kullanım: dongu-kayit [gece | denetle | ara İLKGÜN SONGÜN [metin]]"; exit 1;;
+esac

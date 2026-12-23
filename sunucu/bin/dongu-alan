@@ -21,7 +21,7 @@ if [ $# -gt 0 ]; then SITE=$(printf '%s, ' "$@"); SITE=${SITE%, }; else SITE=":8
 TMP=$(mktemp)
 cat > "$TMP" <<CADDY
 # Döngü — dongu-alan tarafından yazıldı; elle düzenlemeyin (komut yeniden çalıştırılınca üzerine yazılır).
-# Erişim günlüğü tutulmaz: oyuncuların IP adresi ve istekleri diske yazılmaz. Aşağıdaki "log" bölümü yalnız web sunucusunun kendi hata
+# Web sunucusu erişim günlüğü tutmaz; yasal bağlantı kaydını oyun sunucusu ayrı klasöre yazar (dongu-kayit). Aşağıdaki "log" bölümü yalnız web sunucusunun kendi hata
 # iletileri içindir; Caddy hata iletisine isteğin bütününü (IP adresi, başlıklar) ekler, o bölüm silinir (v10.22).
 {
 	servers {
@@ -42,6 +42,8 @@ ${SITE} {
 	reverse_proxy 127.0.0.1:${PORT} {
 		# İstemcinin kendi yazabileceği başlık silinir; gerçek IP adresini Caddy (X-Forwarded-For) kendisi bildirir
 		header_up -CF-Connecting-IP
+		# Yasal bağlantı kaydı için istemcinin kaynak portu (istemci bu başlığı kendisi yazsa da üzerine yazılır)
+		header_up X-Baglanti-Port {http.request.remote.port}
 	}
 }
 CADDY

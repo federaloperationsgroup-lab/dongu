@@ -1,0 +1,9 @@
+[Unit]
+Description=Döngü: yasal bağlantı kaydı, her gece 00.20 (Türkiye saati)
+
+[Timer]
+OnCalendar=*-*-* 21:20:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
