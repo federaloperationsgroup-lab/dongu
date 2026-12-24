@@ -3,7 +3,7 @@
 // Kullanım: node kod_karsi.js            (karşılaştırılan: /home/claude/dongu deposunun origin/main hâli)
 const fs = require('fs'), cp = require('child_process'), acorn = require('/opt/npm-tools/node_modules/acorn');
 const O = '/home/claude/okey/', R = '/home/claude/dongu';
-const LIST = [['app.js', 'src/app.js'], ['engine.js', 'src/engine.js'], ['economy.js', 'src/economy.js'], ['rig.js', 'src/rig.js'], ['venue.js', 'src/venue.js'], ['i18n.js', 'src/i18n.js']].concat(['accounts', 'ads', 'baglanti', 'bots', 'eposta', 'iap', 'moderation', 'server', 'social', 'venues'].map((x) => ['server/' + x + '.js', x + '.js']));
+const LIST = [['app.js', 'src/app.js'], ['engine.js', 'src/engine.js'], ['economy.js', 'src/economy.js'], ['rig.js', 'src/rig.js'], ['venue.js', 'src/venue.js'], ['i18n.js', 'src/i18n.js']].concat(['accounts', 'ads', 'baglanti', 'bots', 'eposta', 'google', 'iap', 'moderation', 'server', 'social', 'venues'].map((x) => ['server/' + x + '.js', x + '.js']));
 const tok = (s) => { const r = []; for (const t of acorn.tokenizer(s, { ecmaVersion: 'latest', allowHashBang: true })) r.push(s.slice(t.start, t.end).replace(/\n/g, '\\n')); return r; };
 const T = fs.mkdtempSync('/tmp/kodkarsi-'); let toplam = 0;
 LIST.forEach(([y, e]) => {

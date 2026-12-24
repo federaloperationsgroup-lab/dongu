@@ -6,7 +6,7 @@
   if (window.DonguI18n && DonguI18n.en && window.Okey && Okey.COLORS) Okey.COLORS.splice(0, 4, 'Fire', 'Star', 'Water', 'Sun');
   var SC = 1; // sahne ölçeği (1600×900 -> ekran)
   var ME = 0;
-  var VERSION = '10.24';
+  var VERSION = '10.25';
   var INVITE_ON = true; // v10.10 (K177): masa daveti / "Bu grupla yeniden" / arkadaşla "Oyna" — sunucu desteğiyle birlikte açılır
   // v10.02 (K139): mağaza uygulaması (Capacitor, Android + iOS) — sayfa paketten (capacitor://localhost / https://localhost) açılır, sunucu sabit dongu.app
   var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -606,7 +606,7 @@
   // Şifre yok: adrese 6 haneli, 10 dakika geçerli kod gider. Giriş ekranından: adres bir hesaba bağlıysa o hesaba girilir; değilse cihazdaki misafir hesabına bağlanır,
   // misafir de yoksa yeni hesap açılır. Ayarlar → Hesap'tan: açık hesaba adres bağlanır ya da kaldırılır. Sunucuda kapalıysa (gönderen adres tanımsız) düğmeler görünmez.
   var LOGIN_OPTS = null;
-  function loginOptions(cb) { if (LOGIN_OPTS) return cb(LOGIN_OPTS); if (!selfHosted()) return cb(null); api('/api/giris/secenekler', {}, function (e, r) { if (e || !r) return cb(null); LOGIN_OPTS = { eposta: !!r.eposta, google: !!r.google }; cb(LOGIN_OPTS); }); }
+  function loginOptions(cb) { if (LOGIN_OPTS) return cb(LOGIN_OPTS); if (!selfHosted()) return cb(null); api('/api/giris/secenekler', {}, function (e, r) { if (e || !r) return cb(null); LOGIN_OPTS = { eposta: !!r.eposta, google: !!r.google, googleId: typeof r.googleId === 'string' ? r.googleId : '' }; cb(LOGIN_OPTS); }); }
   function emailOn() { var f = ACC.player && ACC.player.features; return !!(f && f.eposta); }
   function emailFlow(o) { // o: { title, lead, note, back, done(email, code, fail, ok) } — 1. adım adres, 2. adım kod
     var lang = window.DonguI18n && DonguI18n.lang === 'en' ? 'en' : 'tr', timer = null;
@@ -644,16 +644,20 @@
     emailFlow({ title: __L("E-posta ile giriş"), lead: __L("E-posta adresini yaz; sana 6 haneli bir giriş kodu gönderelim. Şifre gerekmez."),
       note: (saved ? __L("<p class=\"note\">Bu cihazda kayıtlı bir hesap var. E-postan başka bir hesaba bağlıysa cihaz o hesaba geçer; eski hesaba dönebilmek için önce kurtarma kodunu not al. Bağlı değilse e-postan bu cihazdaki misafir hesabına bağlanır.</p>") : ''),
       done: function (email, code, fail, ok) {
-        if (!myAvatar) { var a = Object.assign({}, DEFAULT_AV); a.name = __L("Misafir {0}", [(1000 + Math.floor(Math.random() * 9000))]); myAvatar = normAvatar(a); store('ao.avatar', myAvatar); }
+        guestName();
         api('/api/eposta/giris', Object.assign(accBody(accProfile()), { email: email, code: code, owned: wardrobe.owned }), function (e, r) { if (e) return fail(e); ok();
-          try { if (SOC.ws) { SOC.ws.onclose = null; SOC.ws.close(); } } catch (ex) {}
-          ACC.auth = { id: r.id, token: r.token }; store('ao.auth', ACC.auth); ACC.tried = true;
-          if (r.player && r.player.avatar) { myAvatar = normAvatar(r.player.avatar); store('ao.avatar', myAvatar); } // cihazdaki ad/görünüm girilen hesabınkiyle değişir
-          if (!r.created) { settings.welcomed = true; saveSettings(); }
-          overlay(null); accApply(r.player);
-          toast(r.created ? __L("Hesabın açıldı ve e-postana bağlandı.") : r.linked ? __L("E-postan bu hesaba bağlandı: {0}", [(r.player.name)]) : __L("Hesabına girildi: {0}", [(r.player.name)]), '', 5000);
-          tileTransition(function () { if (r.created && !settings.welcomed && !settings.tutorialDone) showWelcomeTut(); else showLobby(); }); }); } });
+          loginApply(r, r.created ? __L("Hesabın açıldı ve e-postana bağlandı.") : r.linked ? __L("E-postan bu hesaba bağlandı: {0}", [(r.player.name)]) : __L("Hesabına girildi: {0}", [(r.player.name)])); }); } });
   }
+  function loginApply(r, msg) { // e-posta ya da Google ile giriş başarılı: cihaz bu hesaba geçer (yeni hesapta karşılama, ötekilerde lobi)
+    try { if (SOC.ws) { SOC.ws.onclose = null; SOC.ws.close(); } } catch (ex) {}
+    ACC.auth = { id: r.id, token: r.token }; store('ao.auth', ACC.auth); ACC.tried = true;
+    if (r.player && r.player.avatar) { myAvatar = normAvatar(r.player.avatar); store('ao.avatar', myAvatar); } // cihazdaki ad/görünüm girilen hesabınkiyle değişir
+    if (!r.created) { settings.welcomed = true; saveSettings(); }
+    overlay(null); accApply(r.player); toast(msg, '', 5000);
+    tileTransition(function () { if (r.created && !settings.welcomed && !settings.tutorialDone) showWelcomeTut(); else showLobby(); });
+  }
+  function netMsg(e) { return /noServer|json|fetch/i.test(e && e.message || '') ? __L("Sunucuya ulaşılamadı; biraz sonra yeniden dene.") : humanError(e && e.message || ''); }
+  function guestName() { if (!myAvatar) { var a = Object.assign({}, DEFAULT_AV); a.name = __L("Misafir {0}", [(1000 + Math.floor(Math.random() * 9000))]); myAvatar = normAvatar(a); store('ao.avatar', myAvatar); } } // profil cihazda; sunucuda da aynı kimlikle
   function showEmailLink(pin, back) { // Ayarlar → Hesap ya da "Hesabını koru": açık hesaba e-posta bağla
     if (!ACC.on) { toast(__L("Çevrim dışı: sunucu hesabı yok."), 'warn'); return; }
     if (typeof pin !== 'string') pin = ''; if (typeof back !== 'function') back = function () { showHelp('settings'); };
@@ -669,14 +673,71 @@
     $('euGo').onclick = function () { var b = this; b.disabled = true; api('/api/eposta/kaldir', accBody({ pin: pin }), function (e, r) { if (e) { b.disabled = false; toast(humanError(e.message), 'warn'); return; } overlay(null); accApply(r.player); toast(__L("E-posta hesabından kaldırıldı."), ''); back(); }); };
   }
   // "Hesabını koru": misafir hesabı yalnız bu cihazda durur. En az bir el oynamış, e-postası bağlı olmayan oyuncuya lobide hatırlatılır; "Şimdi değil" 7 gün erteler, en çok 3 kez.
-  function protectDue() { var p = ACC.player; if (!ACC.on || !p || p.email || !emailOn()) return false; if (!(p.stats && (p.stats.hands >= 1 || p.stats.matches >= 1))) return false; var pr = settings.protect || {}; return (pr.n || 0) < 3 && Date.now() - (pr.last || 0) > 7 * 86400000; }
+  function protectDue() { var p = ACC.player; if (!ACC.on || !p || p.email || p.google || !(emailOn() || (googleFeat() && googlePlugin()))) return false; if (!(p.stats && (p.stats.hands >= 1 || p.stats.matches >= 1))) return false; var pr = settings.protect || {}; return (pr.n || 0) < 3 && Date.now() - (pr.last || 0) > 7 * 86400000; }
   function protectMaybe(delay) { if (!protectDue()) return false;
     setTimeout(function () { if (APP.state !== 'LOBBY' || $('overlay').firstChild || !protectDue()) return;
       var pr = settings.protect || (settings.protect = { n: 0, last: 0 }); pr.n++; pr.last = Date.now(); saveSettings();
-      overlay(__L("<h2>Hesabını koru</h2><p>Misafir hesabın yalnız bu cihazda durur. Oyunu silersen ya da telefon değiştirirsen altınların, karakterlerin ve seviyen kaybolmasın.</p><div class=\"row\"><button class=\"soft\" id=\"prLater\">Şimdi değil</button><button class=\"soft\" id=\"prCode\">Kurtarma kodu al</button><button class=\"primary\" id=\"prEmail\">E-posta bağla</button></div>"), 'emwin');
+      var gOk = googleFeat() && !!googlePlugin(); // v10.25: Google seçeneği (yalnız Android uygulamasında)
+      overlay(__L("<h2>Hesabını koru</h2><p>Misafir hesabın yalnız bu cihazda durur. Oyunu silersen ya da telefon değiştirirsen altınların, karakterlerin ve seviyen kaybolmasın.</p><div class=\"row\">{0}</div>", [(__L("<button class=\"soft\" id=\"prLater\">Şimdi değil</button><button class=\"soft\" id=\"prCode\">Kurtarma kodu al</button>") + (emailOn() ? __L("<button class=\"primary\" id=\"prEmail\">E-posta bağla</button>") : '') + (gOk ? googleBtn('prGoogle', 'gmid', __L("Google ile devam et")) : ''))]), 'emwin prwin');
       var lobby = function () { overlay(null); };
-      $('prLater').onclick = lobby; $('prCode').onclick = function () { showRecoveryCode(); }; $('prEmail').onclick = function () { showEmailLink('', lobby); }; }, delay || 0);
+      $('prLater').onclick = lobby; $('prCode').onclick = function () { showRecoveryCode(); }; if ($('prEmail')) $('prEmail').onclick = function () { showEmailLink('', lobby); }; if ($('prGoogle')) $('prGoogle').onclick = function () { googleLink('', lobby); }; }, delay || 0);
     return true; }
+  // ---------- v10.25 (K276): Google ile giriş ----------
+  // Yalnız Android uygulamasında: Android'in kendi giriş penceresi (kendi eklentimiz, DonguStore.googleSignIn) ve yalnız oyuncu düğmeye basınca; açılışta kendiliğinden
+  // giriş denenmez, tarayıcıda düğme yoktur. Oyun Google'dan aldığı kimlik belgesini sunucuya yollar; sunucu doğrular ve yalnız hesabı tanıtan numaranın özetini saklar.
+  // Belge cihazda saklanmaz. Düğmeler Google'ın "Sign in with Google" marka kurallarına göredir: standart renkli "G", açık ya da koyu tema, oran korunarak büyütülmüş.
+  // Logo: Google'ın marka kuralları sayfasındaki onaylı simgeden (branding_guideline_sample_lt_sq_sl.svg), yollar değiştirilmeden.
+  var GLOGO = '<svg class="glogo" viewBox="10 10 20 20" aria-hidden="true" focusable="false"><path d="M29.6 20.2273C29.6 19.5182 29.5364 18.8364 29.4182 18.1818H20V22.05H25.3818C25.15 23.3 24.4455 24.3591 23.3864 25.0682V27.5773H26.6182C28.5091 25.8364 29.6 23.2727 29.6 20.2273Z" fill="#4285F4"/><path d="M20 30C22.7 30 24.9636 29.1045 26.6181 27.5773L23.3863 25.0682C22.4909 25.6682 21.3454 26.0227 20 26.0227C17.3954 26.0227 15.1909 24.2636 14.4045 21.9H11.0636V24.4909C12.7091 27.7591 16.0909 30 20 30Z" fill="#34A853"/><path d="M14.4045 21.9C14.2045 21.3 14.0909 20.6591 14.0909 20C14.0909 19.3409 14.2045 18.7 14.4045 18.1V15.5091H11.0636C10.3864 16.8591 10 18.3864 10 20C10 21.6136 10.3864 23.1409 11.0636 24.4909L14.4045 21.9Z" fill="#FBBC04"/><path d="M20 13.9773C21.4681 13.9773 22.7863 14.4818 23.8227 15.4727L26.6909 12.6045C24.9591 10.9909 22.6954 10 20 10C16.0909 10 12.7091 12.2409 11.0636 15.5091L14.4045 18.1C15.1909 15.7364 17.3954 13.9773 20 13.9773Z" fill="#E94235"/></svg>';
+  function googlePlugin() { var P = null; try { P = NATIVE && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === 'android' && window.Capacitor.Plugins && window.Capacitor.Plugins.DonguStore || null; } catch (e) {} return P && P.googleSignIn ? P : null; }
+  function googleFeat() { var f = ACC.player && ACC.player.features; return !!(f && f.google); }
+  function googleBtn(id, cls, text) { return '<button class="gbtn ' + cls + '" id="' + id + '">' + GLOGO + '<span>' + text + '</span></button>'; }
+  function googleToken(cb) { // cb(hata, belge). hata.code: cancelled | no_account | unavailable | failed | server
+    var P = googlePlugin();
+    loginOptions(function (o) { if (!P || !o || !o.google || !o.googleId) return cb({ code: 'unavailable' });
+      api('/api/google/nonce', {}, function (e, r) { if (e || !r || !r.nonce) return cb({ code: 'server', message: e && e.message || '' });
+        var done = false, fin = function (err, tok) { if (done) return; done = true; cb(err, tok); };
+        try { P.googleSignIn({ clientId: o.googleId, nonce: r.nonce }).then(function (res) { if (res && res.idToken) fin(null, res.idToken); else fin({ code: 'failed' }); }, function (err) { fin({ code: err && err.code || 'failed' }); }); } catch (ex) { fin({ code: 'unavailable' }); } }); });
+  }
+  function googleErr(err) { // oyuncuya gösterilecek ileti; vazgeçmede boş (sessiz)
+    if (!err || err.code === 'cancelled') return '';
+    if (err.code === 'no_account') return __L("Bu cihazda Google hesabı bulunamadı. Telefonun ayarlarından Google hesabı ekleyip yeniden dene.");
+    if (err.code === 'unavailable') return __L("Google ile giriş bu cihazda kullanılamıyor.");
+    if (err.code === 'server') return netMsg(err);
+    return __L("Google ile giriş tamamlanamadı; yeniden dene.");
+  }
+  function showGoogleLogin(checked) { // giriş ekranı: Google ile gir (checked: cihazdaki hesap için uyarı az önce gösterildi)
+    if (selfHosted() && !consentOk()) { showConsent(function () { showGoogleLogin(); }); return; }
+    if (ACC.auth && ACC.auth.id && checked !== true) { // cihazda kayıtlı hesap var: kilit denetimi ve ne olacağı, Google penceresi açılmadan
+      api('/api/giris/secenekler', { id: ACC.auth.id, token: ACC.auth.token }, function (e, r) {
+        if (!e && r && r.kilit) { toast(__L("Bu cihazdaki hesapta ebeveyn kilidi var. Google hesabını bu hesaba Ayarlar → Hesap bölümünden bağlayabilirsin; başka hesaba geçmek için önce kilidi kaldır."), 'warn', 8000); return; }
+        overlay(__L("<h2>Google ile giriş</h2><p>Bu cihazda kayıtlı bir hesap var. Google hesabın başka bir oyun hesabına bağlıysa cihaz o hesaba geçer; eski hesaba dönebilmek için önce kurtarma kodunu not al. Bağlı değilse Google hesabın bu cihazdaki hesaba bağlanır.</p><div class=\"row\"><button class=\"soft\" id=\"ggNo\">Vazgeç</button><button class=\"primary\" id=\"ggGo\">Devam</button></div>"), 'emwin');
+        $('ggNo').onclick = function () { overlay(null); }; $('ggGo').onclick = function () { overlay(null); showGoogleLogin(true); }; });
+      return;
+    }
+    guestName(); var b = $('gGoogle'); if (b) b.disabled = true; var free = function () { var x = $('gGoogle'); if (x) x.disabled = false; };
+    googleToken(function (err, idToken) {
+      if (err) { free(); var m = googleErr(err); if (m) toast(m, 'warn', 6000); return; }
+      api('/api/google/giris', Object.assign(accBody(accProfile()), { idToken: idToken, owned: wardrobe.owned }), function (e, r) { free(); if (e) { toast(netMsg(e), 'warn', 6000); return; }
+        loginApply(r, r.created ? __L("Hesabın açıldı ve Google hesabına bağlandı.") : r.linked ? __L("Google hesabın bu hesaba bağlandı: {0}", [(r.player.name)]) : __L("Hesabına girildi: {0}", [(r.player.name)])); }); });
+  }
+  function googleLink(pin, back) { // Ayarlar → Hesap ya da "Hesabını koru": açık hesaba Google hesabı bağla
+    if (!ACC.on) { toast(__L("Çevrim dışı: sunucu hesabı yok."), 'warn'); return; }
+    if (typeof pin !== 'string') pin = ''; if (typeof back !== 'function') back = function () { showHelp('settings'); };
+    if (parentLock() && !pin) { askPin(__L("Google hesabı bağlamak için ebeveyn şifresini gir."), function (p) { googleLink(p, back); }, back); return; } // v10.23 kuralı: kilit varken şifre
+    googleToken(function (err, idToken) {
+      if (err) { var m = googleErr(err); if (m) toast(m, 'warn', 6000); return; }
+      api('/api/google/bagla', accBody({ idToken: idToken, pin: pin }), function (e, r) { if (e) { toast(netMsg(e), 'warn', 6000); return; }
+        overlay(null); accApply(r.player); toast(__L("Google hesabın bağlandı. Artık başka Android cihazlarda da Google hesabınla girebilirsin."), '', 5000); back(); }); });
+  }
+  function googleUnlinkAsk(pin) { // Ayarlar → Hesap: Google bağını kaldır
+    if (!ACC.on) return; if (typeof pin !== 'string') pin = ''; var back = function () { showHelp('settings'); };
+    if (parentLock() && !pin) { askPin(__L("Google bağını kaldırmak için ebeveyn şifresini gir."), googleUnlinkAsk, back); return; }
+    overlay(__L("<h2>Google bağını kaldır</h2><p>Google hesabın bu oyun hesabından ayrılacak. Bundan sonra Google ile bu hesaba girilemez; hesabını başka cihaza taşımak için kurtarma kodunu kullanırsın.</p><div class=\"row\"><button class=\"soft\" id=\"guNo\">Vazgeç</button><button class=\"primary\" id=\"guGo\">Kaldır</button></div>"), 'emwin');
+    $('guNo').onclick = function () { overlay(null); back(); };
+    $('guGo').onclick = function () { var b = this; b.disabled = true; api('/api/google/kaldir', accBody({ pin: pin }), function (e, r) { if (e) { b.disabled = false; toast(humanError(e.message), 'warn'); return; }
+      var P = googlePlugin(); try { if (P && P.googleSignOut) P.googleSignOut().catch(function () {}); } catch (ex) {} // cihazdaki giriş durumu temizlenir (Google'ın önerisi)
+      overlay(null); accApply(r.player); toast(__L("Google bağı kaldırıldı."), ''); back(); }); };
+  }
   // ---------- v10.23 (K243): ebeveyn kilidi ----------
   // 5651 sayılı Kanun ek m. 5/3: hesap ayarlarının denetlenmesi, ücretli işlemlerin ebeveyn onayına bağlanması. Şifre sunucuda denetlenir ve hesapta yalnız özeti durur
   // (accounts.js parentCheck); mesaj ve arkadaş ekleme de sunucuda kapanır (social.js). Şifre klavyeyle değil pencerenin kendi rakam düğmeleriyle girilir.
@@ -3938,6 +3999,9 @@
       if ($('sDelete') && (emailOn() || (ACC.player && ACC.player.email))) { var em0 = ACC.player.email, row0 = $('sDelete').parentNode; // v10.24 (K274)
         row0.insertAdjacentHTML('beforebegin', __L("<div class=\"setting\"><span>E-posta ile giriş<br><small class=\"shint\">{0}</small></span><button class=\"soft\" id=\"sEmail\">{1}</button></div>", [(em0 ? __L("Bağlı: <span translate=\"no\">{0}</span>", [(esc(em0))]) : __L("Bağlarsan her cihazdan e-postana gelen kodla girersin")), (em0 ? __L("Kaldır") : __L("Bağla"))]));
         $('sEmail').onclick = function () { if (ACC.player.email) emailUnlinkAsk(); else showEmailLink(); }; }
+      if ($('sDelete') && ((googleFeat() && googlePlugin()) || (ACC.player && ACC.player.google))) { var g0 = ACC.player.google, rowG = $('sDelete').parentNode; // v10.25 (K276)
+        rowG.insertAdjacentHTML('beforebegin', __L("<div class=\"setting\"><span>Google ile giriş<br><small class=\"shint\">{0}</small></span><button class=\"soft\" id=\"sGoogle\">{1}</button></div>", [(g0 ? __L("Google hesabın bağlı") : __L("Bağlarsan başka Android cihazlarda da Google hesabınla girersin")), (g0 ? __L("Kaldır") : __L("Bağla"))]));
+        $('sGoogle').onclick = function () { if (ACC.player.google) googleUnlinkAsk(); else googleLink(); }; }
       if ($('sExport')) $('sExport').onclick = exportMyData; if ($('sDocs')) $('sDocs').onclick = showMyPurchases; if ($('sRecover')) $('sRecover').onclick = showRecoveryCode; if ($('sParent')) $('sParent').onclick = showParent; if ($('sDelete')) $('sDelete').onclick = function () { if (G && !G.tutorial && !G.finished) { toast(__L("Önce maçtan çık."), 'warn'); return; } showDeleteAccount(); };
       $('sMenu').onclick = function () { confirmLeave(showMainMenu); };
     }
@@ -4442,16 +4506,27 @@
     if (selfHosted()) { var rcb = document.createElement('button'); rcb.className = 'soft recbtn'; rcb.id = 'gRecover'; rcb.textContent = __L("Hesabımı geri yükle"); rcb.onclick = function () { tryLandscape(); showRecoverLogin(); }; var lgr = document.querySelector('.login'); if (lgr) lgr.appendChild(rcb); } // v10.18: kurtarma koduyla giriş
     if (selfHosted()) { var lgf = document.createElement('div'); lgf.className = 'lgl'; lgf.innerHTML = contactLink() + ' · ' + legalLinks(); var lgx = document.querySelector('.login'); if (lgx) lgx.appendChild(lgf); } // v10.23 (K246): şirket bilgileri ana sayfadan doğrudan
     $('gGuest').onclick = function () { $('gGuest').disabled = true; tryLandscape(); guestLogin(); };
-    loginOptions(function (o) { var lg = document.querySelector('.login'); if (!o || !o.eposta || APP.state !== 'LOGIN' || !lg || $('gEmail')) return; // v10.24 (K274): e-posta ile giriş
-      var eb = document.createElement('button'); eb.id = 'gEmail'; eb.onclick = function () { tryLandscape(); showEmailLogin(); };
+    // v10.24–v10.25 (K274, K276, K278): giriş seçenekleri sunucudan gelir. Yanıt gelene kadar düğmeler gizli durur (düzen sıçramasın); 2 saniyede gelmezse eski düzen açılır.
+    var lg0 = document.querySelector('.login'), shown = false, reveal = function () { if (shown) return; shown = true; if (lg0) lg0.classList.remove('wait'); };
+    if (selfHosted() && lg0 && !LOGIN_OPTS) { lg0.classList.add('wait'); setTimeout(reveal, 2000); }
+    loginOptions(function (o) { var lg = document.querySelector('.login'); if (APP.state !== 'LOGIN' || !lg || lg !== lg0 || $('gEmail') || $('gGoogle')) { reveal(); return; }
+      var hasE = !!(o && o.eposta), hasG = !!(o && o.google && o.googleId && googlePlugin()); if (!hasE && !hasG) { reveal(); return; } // ikisi de kapalı: ekran eskisi gibi
+      var mk = function (id, fn) { var b = document.createElement('button'); b.id = id; b.onclick = function () { tryLandscape(); fn(); }; return b; }, eb = hasE ? mk('gEmail', showEmailLogin) : null, gb = null;
       if (ACC.auth && ACC.auth.id) { // cihazda kayıtlı hesap var: büyük düğme o hesapla sürdürür ("Devam Et"); başka hesaba geçiş yolları küçük düğmelerde yan yana
         var gs = $('gGuest').querySelector('span'), vr = lg.querySelector('.ver'), rc = $('gRecover'), row = document.createElement('div');
         if (gs) gs.textContent = __L("Devam Et"); if (vr) vr.textContent = 'v' + VERSION + __L(" · kayıtlı hesap");
-        eb.className = 'soft recbtn'; eb.textContent = __L("E-posta ile giriş"); row.className = 'recrow'; row.appendChild(eb); if (rc) row.appendChild(rc); lg.appendChild(row);
-      } else { // ilk giriş: iki büyük düğme yan yana (misafir düğmesi sağa kayar)
-        eb.className = 'imgbtn misafir'; eb.style.cssText = 'left:620px;top:680px'; eb.innerHTML = __L("<img src=\"{0}buton-misafir.webp\" alt=\"\"><span>E-posta ile Giriş</span>", [(UI)]);
-        lg.appendChild(eb); $('gGuest').style.left = '980px';
-      } });
+        row.className = 'recrow';
+        if (hasG) { row.insertAdjacentHTML('beforeend', googleBtn('gGoogle', 'gpill', __L("Google ile giriş"))); }
+        if (eb) { eb.className = 'soft recbtn'; eb.textContent = __L("E-posta ile giriş"); row.appendChild(eb); }
+        if (rc) row.appendChild(rc); lg.appendChild(row);
+      } else { // ilk giriş: büyük düğmeler yan yana (Google, e-posta, misafir)
+        var xs = hasE && hasG ? [440, 800, 1160] : [620, 980], k = 0;
+        if (hasG) { lg.insertAdjacentHTML('beforeend', googleBtn('gGoogle', 'gbig', __L("Google ile Giriş"))); $('gGoogle').style.cssText = 'left:' + xs[k++] + 'px;top:680px'; }
+        if (eb) { eb.className = 'imgbtn misafir'; eb.style.cssText = 'left:' + xs[k++] + 'px;top:680px'; eb.innerHTML = __L("<img src=\"{0}buton-misafir.webp\" alt=\"\"><span>E-posta ile Giriş</span>", [(UI)]); lg.appendChild(eb); }
+        $('gGuest').style.left = xs[k] + 'px';
+      }
+      gb = $('gGoogle'); if (gb) gb.onclick = function () { tryLandscape(); showGoogleLogin(); };
+      reveal(); });
   }
   if (NATIVE) { try { var CP = window.Capacitor.Plugins || {}; if (CP.StatusBar) CP.StatusBar.hide().catch(function () {}); if (CP.App) CP.App.addListener('backButton', function () { if ($('overlay').firstChild) { overlay(null); return; } if (G && !G.tutorial && !G.finished) { confirmLeave(showMainMenu); return; } if (APP.state === 'LOBBY' || APP.state === 'LOGIN' || APP.state === 'MENU') { CP.App.minimizeApp && CP.App.minimizeApp(); return; } showLobby(); }); } catch (e) {} } // v10.02: mağaza uygulaması
   function guestLogin() {
