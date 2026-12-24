@@ -6,7 +6,7 @@
   if (window.DonguI18n && DonguI18n.en && window.Okey && Okey.COLORS) Okey.COLORS.splice(0, 4, 'Fire', 'Star', 'Water', 'Sun');
   var SC = 1; // sahne ölçeği (1600×900 -> ekran)
   var ME = 0;
-  var VERSION = '10.23';
+  var VERSION = '10.24';
   var INVITE_ON = true; // v10.10 (K177): masa daveti / "Bu grupla yeniden" / arkadaşla "Oyna" — sunucu desteğiyle birlikte açılır
   // v10.02 (K139): mağaza uygulaması (Capacitor, Android + iOS) — sayfa paketten (capacitor://localhost / https://localhost) açılır, sunucu sabit dongu.app
   var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -602,6 +602,81 @@
         settings.welcomed = true; saveSettings(); overlay(null); accApply(r.player); toast(__L("Hesabın geri yüklendi: {0}", [(r.player.name)]), '', 5000);
         tileTransition(function () { showLobby(); }); }); };
   }
+  // ---------- v10.24 (K274): e-posta ile giriş ----------
+  // Şifre yok: adrese 6 haneli, 10 dakika geçerli kod gider. Giriş ekranından: adres bir hesaba bağlıysa o hesaba girilir; değilse cihazdaki misafir hesabına bağlanır,
+  // misafir de yoksa yeni hesap açılır. Ayarlar → Hesap'tan: açık hesaba adres bağlanır ya da kaldırılır. Sunucuda kapalıysa (gönderen adres tanımsız) düğmeler görünmez.
+  var LOGIN_OPTS = null;
+  function loginOptions(cb) { if (LOGIN_OPTS) return cb(LOGIN_OPTS); if (!selfHosted()) return cb(null); api('/api/giris/secenekler', {}, function (e, r) { if (e || !r) return cb(null); LOGIN_OPTS = { eposta: !!r.eposta, google: !!r.google }; cb(LOGIN_OPTS); }); }
+  function emailOn() { var f = ACC.player && ACC.player.features; return !!(f && f.eposta); }
+  function emailFlow(o) { // o: { title, lead, note, back, done(email, code, fail, ok) } — 1. adım adres, 2. adım kod
+    var lang = window.DonguI18n && DonguI18n.lang === 'en' ? 'en' : 'tr', timer = null;
+    var netErr = function (e) { return /noServer|json|fetch/i.test(e.message || '') ? __L("Sunucuya ulaşılamadı; biraz sonra yeniden dene.") : humanError(e.message); };
+    var stop = function () { if (timer) { clearInterval(timer); timer = null; } };
+    var step1 = function (prefill) {
+      stop();
+      overlay(__L("<h2>{0}</h2><p>{1}</p><input type=\"email\" id=\"emAddr\" maxlength=\"120\" autocomplete=\"email\" inputmode=\"email\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"ornek@eposta.com\" translate=\"no\">{2}<div class=\"row\"><button class=\"soft\" id=\"emNo\">Vazgeç</button><button class=\"primary\" id=\"emSend\">Kod gönder</button></div>", [(o.title), (o.lead), (o.note || '')]), 'emwin');
+      var inp = $('emAddr'); if (prefill) inp.value = prefill; try { inp.focus(); } catch (e) {}
+      $('emNo').onclick = function () { stop(); overlay(null); if (o.back) o.back(); };
+      var send = function () { var b = $('emSend'), email = inp.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) { toast(__L("Geçerli bir e-posta adresi yaz."), 'warn'); return; } b.disabled = true;
+        api('/api/eposta/kod', { email: email, lang: lang }, function (e, r) { if (!$('emSend')) return; if (e) { b.disabled = false; toast(netErr(e), 'warn', 5000); return; } step2(email, r && r.wait); }); };
+      $('emSend').onclick = send; inp.onkeydown = function (ev) { if (ev.key === 'Enter') send(); };
+    };
+    var step2 = function (email, waitSec) {
+      overlay(__L("<h2>{0}</h2><p><b translate=\"no\">{1}</b> adresine 6 haneli bir kod gönderdik. Kod 10 dakika geçerli. Gelmediyse gereksiz (spam) klasörüne de bak.</p><input type=\"text\" id=\"emCode\" class=\"code\" maxlength=\"7\" inputmode=\"numeric\" autocomplete=\"one-time-code\" placeholder=\"123456\" translate=\"no\"><div class=\"row\"><button class=\"soft\" id=\"emBack\">Adresi değiştir</button><button class=\"soft\" id=\"emAgain\" disabled>…</button><button class=\"primary\" id=\"emGo\">Onayla</button></div>", [(o.title), (esc(email))]), 'emwin');
+      var inp = $('emCode'), left = Math.max(1, parseInt(waitSec, 10) || 60); try { inp.focus(); } catch (e) {}
+      var tick = function () { var a = $('emAgain'); if (!a) { stop(); return; } if (left > 0) { a.disabled = true; a.textContent = __L("Yeniden gönder ({0})", [(left)]); left--; } else { a.disabled = false; a.textContent = __L("Yeniden gönder"); } };
+      stop(); tick(); timer = setInterval(tick, 1000);
+      $('emBack').onclick = function () { step1(email); };
+      $('emAgain').onclick = function () { var a = this; a.disabled = true; left = 5; api('/api/eposta/kod', { email: email, lang: lang }, function (e, r) { if (!$('emAgain')) return; if (e) { left = 0; toast(netErr(e), 'warn', 5000); return; } left = Math.max(1, parseInt(r && r.wait, 10) || 60); toast(r && r.again ? __L("Az önce gönderdiğimiz kod hâlâ geçerli.") : __L("Yeni kod gönderildi."), ''); }); };
+      var go = function () { var b = $('emGo'), code = inp.value.replace(/\s+/g, ''); if (!/^\d{6}$/.test(code)) { toast(__L("Kod 6 rakam olmalı."), 'warn'); return; } b.disabled = true;
+        o.done(email, code, function (e) { if ($('emGo')) $('emGo').disabled = false; toast(netErr(e), 'warn', 5000); }, stop); };
+      $('emGo').onclick = go; inp.onkeydown = function (ev) { if (ev.key === 'Enter') go(); };
+    };
+    step1('');
+  }
+  function showEmailLogin(checked) { // giriş ekranı: e-posta ve kodla gir (checked: cihazdaki hesabın kilidi az önce soruldu)
+    if (selfHosted() && !consentOk()) { showConsent(function () { showEmailLogin(); }); return; }
+    var saved = !!(ACC.auth && ACC.auth.id);
+    if (saved && checked !== true) { // cihazdaki hesapta ebeveyn kilidi varsa buradan başka hesaba geçilmez (kod gönderilmeden söylenir; sunucu da denetler)
+      api('/api/giris/secenekler', { id: ACC.auth.id, token: ACC.auth.token }, function (e, r) { if (!e && r && r.kilit) { toast(__L("Bu cihazdaki hesapta ebeveyn kilidi var. E-postanı bu hesaba Ayarlar → Hesap bölümünden bağlayabilirsin; başka hesaba geçmek için önce kilidi kaldır."), 'warn', 8000); return; } showEmailLogin(true); });
+      return;
+    }
+    emailFlow({ title: __L("E-posta ile giriş"), lead: __L("E-posta adresini yaz; sana 6 haneli bir giriş kodu gönderelim. Şifre gerekmez."),
+      note: (saved ? __L("<p class=\"note\">Bu cihazda kayıtlı bir hesap var. E-postan başka bir hesaba bağlıysa cihaz o hesaba geçer; eski hesaba dönebilmek için önce kurtarma kodunu not al. Bağlı değilse e-postan bu cihazdaki misafir hesabına bağlanır.</p>") : ''),
+      done: function (email, code, fail, ok) {
+        if (!myAvatar) { var a = Object.assign({}, DEFAULT_AV); a.name = __L("Misafir {0}", [(1000 + Math.floor(Math.random() * 9000))]); myAvatar = normAvatar(a); store('ao.avatar', myAvatar); }
+        api('/api/eposta/giris', Object.assign(accBody(accProfile()), { email: email, code: code, owned: wardrobe.owned }), function (e, r) { if (e) return fail(e); ok();
+          try { if (SOC.ws) { SOC.ws.onclose = null; SOC.ws.close(); } } catch (ex) {}
+          ACC.auth = { id: r.id, token: r.token }; store('ao.auth', ACC.auth); ACC.tried = true;
+          if (r.player && r.player.avatar) { myAvatar = normAvatar(r.player.avatar); store('ao.avatar', myAvatar); } // cihazdaki ad/görünüm girilen hesabınkiyle değişir
+          if (!r.created) { settings.welcomed = true; saveSettings(); }
+          overlay(null); accApply(r.player);
+          toast(r.created ? __L("Hesabın açıldı ve e-postana bağlandı.") : r.linked ? __L("E-postan bu hesaba bağlandı: {0}", [(r.player.name)]) : __L("Hesabına girildi: {0}", [(r.player.name)]), '', 5000);
+          tileTransition(function () { if (r.created && !settings.welcomed && !settings.tutorialDone) showWelcomeTut(); else showLobby(); }); }); } });
+  }
+  function showEmailLink(pin, back) { // Ayarlar → Hesap ya da "Hesabını koru": açık hesaba e-posta bağla
+    if (!ACC.on) { toast(__L("Çevrim dışı: sunucu hesabı yok."), 'warn'); return; }
+    if (typeof pin !== 'string') pin = ''; if (typeof back !== 'function') back = function () { showHelp('settings'); };
+    if (parentLock() && !pin) { askPin(__L("E-posta bağlamak için ebeveyn şifresini gir."), function (p) { showEmailLink(p, back); }, back); return; } // v10.23 kuralı: kilit varken şifre
+    emailFlow({ title: __L("E-posta bağla"), lead: __L("E-posta adresini yaz; sana 6 haneli bir kod gönderelim. Bağladıktan sonra her cihazdan e-postanla girebilirsin."), back: back,
+      done: function (email, code, fail, ok) { api('/api/eposta/bagla', accBody({ email: email, code: code, pin: pin }), function (e, r) { if (e) return fail(e); ok(); overlay(null); accApply(r.player); toast(__L("E-postan bağlandı. Artık her cihazdan e-postanla girebilirsin."), '', 5000); back(); }); } });
+  }
+  function emailUnlinkAsk(pin) { // Ayarlar → Hesap: bağlı e-postayı kaldır
+    if (!ACC.on) return; if (typeof pin !== 'string') pin = ''; var back = function () { showHelp('settings'); };
+    if (parentLock() && !pin) { askPin(__L("E-postayı kaldırmak için ebeveyn şifresini gir."), emailUnlinkAsk, back); return; }
+    overlay(__L("<h2>E-postayı kaldır</h2><p><b translate=\"no\">{0}</b> adresi hesabından silinecek. Bundan sonra bu adresle giriş yapılamaz; hesabını başka cihaza taşımak için kurtarma kodunu kullanırsın.</p><div class=\"row\"><button class=\"soft\" id=\"euNo\">Vazgeç</button><button class=\"primary\" id=\"euGo\">Kaldır</button></div>", [(esc((ACC.player && ACC.player.email) || ''))]), 'emwin');
+    $('euNo').onclick = function () { overlay(null); back(); };
+    $('euGo').onclick = function () { var b = this; b.disabled = true; api('/api/eposta/kaldir', accBody({ pin: pin }), function (e, r) { if (e) { b.disabled = false; toast(humanError(e.message), 'warn'); return; } overlay(null); accApply(r.player); toast(__L("E-posta hesabından kaldırıldı."), ''); back(); }); };
+  }
+  // "Hesabını koru": misafir hesabı yalnız bu cihazda durur. En az bir el oynamış, e-postası bağlı olmayan oyuncuya lobide hatırlatılır; "Şimdi değil" 7 gün erteler, en çok 3 kez.
+  function protectDue() { var p = ACC.player; if (!ACC.on || !p || p.email || !emailOn()) return false; if (!(p.stats && (p.stats.hands >= 1 || p.stats.matches >= 1))) return false; var pr = settings.protect || {}; return (pr.n || 0) < 3 && Date.now() - (pr.last || 0) > 7 * 86400000; }
+  function protectMaybe(delay) { if (!protectDue()) return false;
+    setTimeout(function () { if (APP.state !== 'LOBBY' || $('overlay').firstChild || !protectDue()) return;
+      var pr = settings.protect || (settings.protect = { n: 0, last: 0 }); pr.n++; pr.last = Date.now(); saveSettings();
+      overlay(__L("<h2>Hesabını koru</h2><p>Misafir hesabın yalnız bu cihazda durur. Oyunu silersen ya da telefon değiştirirsen altınların, karakterlerin ve seviyen kaybolmasın.</p><div class=\"row\"><button class=\"soft\" id=\"prLater\">Şimdi değil</button><button class=\"soft\" id=\"prCode\">Kurtarma kodu al</button><button class=\"primary\" id=\"prEmail\">E-posta bağla</button></div>"), 'emwin');
+      var lobby = function () { overlay(null); };
+      $('prLater').onclick = lobby; $('prCode').onclick = function () { showRecoveryCode(); }; $('prEmail').onclick = function () { showEmailLink('', lobby); }; }, delay || 0);
+    return true; }
   // ---------- v10.23 (K243): ebeveyn kilidi ----------
   // 5651 sayılı Kanun ek m. 5/3: hesap ayarlarının denetlenmesi, ücretli işlemlerin ebeveyn onayına bağlanması. Şifre sunucuda denetlenir ve hesapta yalnız özeti durur
   // (accounts.js parentCheck); mesaj ve arkadaş ekleme de sunucuda kapanır (social.js). Şifre klavyeyle değil pencerenin kendi rakam düğmeleriyle girilir.
@@ -3860,6 +3935,9 @@
       body.querySelectorAll('[data-fc]').forEach(function (b) { b.onclick = function () { settings.focus = b.dataset.fc === '1'; saveSettings(); document.documentElement.classList.toggle('focus', settings.focus); body.querySelectorAll('[data-fc]').forEach(function (x) { x.classList.toggle('on', x === b); }); }; }); // v9.89 (K113)
       body.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { settings.reduceMotion = b.dataset.rm === '1'; saveSettings(); document.documentElement.classList.toggle('reduce', settings.reduceMotion); showHelp('settings'); }; });
       $('sTut').onclick = function () { confirmLeave(function () { showTutHub(); }); };
+      if ($('sDelete') && (emailOn() || (ACC.player && ACC.player.email))) { var em0 = ACC.player.email, row0 = $('sDelete').parentNode; // v10.24 (K274)
+        row0.insertAdjacentHTML('beforebegin', __L("<div class=\"setting\"><span>E-posta ile giriş<br><small class=\"shint\">{0}</small></span><button class=\"soft\" id=\"sEmail\">{1}</button></div>", [(em0 ? __L("Bağlı: <span translate=\"no\">{0}</span>", [(esc(em0))]) : __L("Bağlarsan her cihazdan e-postana gelen kodla girersin")), (em0 ? __L("Kaldır") : __L("Bağla"))]));
+        $('sEmail').onclick = function () { if (ACC.player.email) emailUnlinkAsk(); else showEmailLink(); }; }
       if ($('sExport')) $('sExport').onclick = exportMyData; if ($('sDocs')) $('sDocs').onclick = showMyPurchases; if ($('sRecover')) $('sRecover').onclick = showRecoveryCode; if ($('sParent')) $('sParent').onclick = showParent; if ($('sDelete')) $('sDelete').onclick = function () { if (G && !G.tutorial && !G.finished) { toast(__L("Önce maçtan çık."), 'warn'); return; } showDeleteAccount(); };
       $('sMenu').onclick = function () { confirmLeave(showMainMenu); };
     }
@@ -4364,6 +4442,16 @@
     if (selfHosted()) { var rcb = document.createElement('button'); rcb.className = 'soft recbtn'; rcb.id = 'gRecover'; rcb.textContent = __L("Hesabımı geri yükle"); rcb.onclick = function () { tryLandscape(); showRecoverLogin(); }; var lgr = document.querySelector('.login'); if (lgr) lgr.appendChild(rcb); } // v10.18: kurtarma koduyla giriş
     if (selfHosted()) { var lgf = document.createElement('div'); lgf.className = 'lgl'; lgf.innerHTML = contactLink() + ' · ' + legalLinks(); var lgx = document.querySelector('.login'); if (lgx) lgx.appendChild(lgf); } // v10.23 (K246): şirket bilgileri ana sayfadan doğrudan
     $('gGuest').onclick = function () { $('gGuest').disabled = true; tryLandscape(); guestLogin(); };
+    loginOptions(function (o) { var lg = document.querySelector('.login'); if (!o || !o.eposta || APP.state !== 'LOGIN' || !lg || $('gEmail')) return; // v10.24 (K274): e-posta ile giriş
+      var eb = document.createElement('button'); eb.id = 'gEmail'; eb.onclick = function () { tryLandscape(); showEmailLogin(); };
+      if (ACC.auth && ACC.auth.id) { // cihazda kayıtlı hesap var: büyük düğme o hesapla sürdürür ("Devam Et"); başka hesaba geçiş yolları küçük düğmelerde yan yana
+        var gs = $('gGuest').querySelector('span'), vr = lg.querySelector('.ver'), rc = $('gRecover'), row = document.createElement('div');
+        if (gs) gs.textContent = __L("Devam Et"); if (vr) vr.textContent = 'v' + VERSION + __L(" · kayıtlı hesap");
+        eb.className = 'soft recbtn'; eb.textContent = __L("E-posta ile giriş"); row.className = 'recrow'; row.appendChild(eb); if (rc) row.appendChild(rc); lg.appendChild(row);
+      } else { // ilk giriş: iki büyük düğme yan yana (misafir düğmesi sağa kayar)
+        eb.className = 'imgbtn misafir'; eb.style.cssText = 'left:620px;top:680px'; eb.innerHTML = __L("<img src=\"{0}buton-misafir.webp\" alt=\"\"><span>E-posta ile Giriş</span>", [(UI)]);
+        lg.appendChild(eb); $('gGuest').style.left = '980px';
+      } });
   }
   if (NATIVE) { try { var CP = window.Capacitor.Plugins || {}; if (CP.StatusBar) CP.StatusBar.hide().catch(function () {}); if (CP.App) CP.App.addListener('backButton', function () { if ($('overlay').firstChild) { overlay(null); return; } if (G && !G.tutorial && !G.finished) { confirmLeave(showMainMenu); return; } if (APP.state === 'LOBBY' || APP.state === 'LOGIN' || APP.state === 'MENU') { CP.App.minimizeApp && CP.App.minimizeApp(); return; } showLobby(); }); } catch (e) {} } // v10.02: mağaza uygulaması
   function guestLogin() {
@@ -4714,7 +4802,7 @@
     $('lbShop').onclick = $('nav-magaza').onclick = function () { guard(function () { APP.state = 'SHOP'; showStore(giftOn ? 'altin' : undefined); }); };
     $('lbPlus').onclick = function () { guard(function () { showStore('altin'); }); };
     $('nav-arkadas').onclick = function () { guard(showFriends); }; socBadge(); if (ACC.on && !SOC.data) socSummary(); /* v9.93 */ $('nav-kiraathane').onclick = function () { guard(function () { if (!venueOn()) { venueSoon(); return; } /* v10.21 (K222) */ if (window.Venue) Venue.open(); else toast(__L("Kıraathane modülü yüklenmedi."), 'warn'); }); }; $('nav-lider').onclick = function () { guard(showLeaderboard); }; if ($('nav-reklam')) $('nav-reklam').onclick = function () { guard(showAdOffer); }; // v10.19: ödüllü reklam (yalnız uygulamada)
-    if (!starterMaybe('first', 900)) reviewMaybe(1200); // v10.22: puan isteme; v10.18: ilk maçından dönen oyuncuya Başlangıç Paketi (uygulamada, bir kez)
+    if (!starterMaybe('first', 900) && !reviewMaybe(1200)) protectMaybe(1500); // v10.24 (K274): hesabını koru // v10.22: puan isteme; v10.18: ilk maçından dönen oyuncuya Başlangıç Paketi (uygulamada, bir kez)
     $('nav-bonus').onclick = function () { guard(function () { showQuests(); }); };
     $('nav-ogren').onclick = function () { guard(function () { showTutHub(); }); };
     $('nav-bilgi').onclick = function () { guard(function () { APP.state = 'HELP'; showHelp('how'); }); };
