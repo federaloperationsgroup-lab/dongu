@@ -49,9 +49,9 @@ function http(req, res) { // her HTTP isteği bitince bir satır
     push(t1, r); });
 }
 // Hesabı doğrulanmış isteklerde oyuncu kimliği (accounts.js, yanıt başarılıysa çağırır). Kimlik istemciden geldiği için yalnız anahtarı denetleyen uçlarda yazılır.
-var AUTHED = /^\/api\/(me|bonus|buy|result|tutorial|skinuse|recovery\/(get|rotate)|parent|iap\/(sync|mine)|social\/.+|dm\/.+|ads\/(status|start|claim))$/;
+var AUTHED = /^\/api\/(me|bonus|buy|result|tutorial|skinuse|recovery\/(get|rotate)|parent|eposta\/(bagla|kaldir)|iap\/(sync|mine)|social\/.+|dm\/.+|ads\/(status|start|claim))$/;
 function who(req, url, body, out) {
-  if (!DIR || !req) return; var id = url === '/api/guest' || url === '/api/recover' ? out && out.id : AUTHED.test(url) ? body && body.id : '';
+  if (!DIR || !req) return; var id = url === '/api/guest' || url === '/api/recover' || url === '/api/eposta/giris' /* v10.24 */ ? out && out.id : AUTHED.test(url) ? body && body.id : '';
   if (typeof id === 'string' && /^[A-Za-z0-9_-]{3,40}$/.test(id)) req._oyuncu = id;
 }
 function socket(ws, req, idOf) { // canlı bağlantı: açılınca ve kapanınca birer satır (makine aniden kapansa da başlangıç kaydı kalır). idOf(): doğrulanmış oyuncu kimliği ya da ''

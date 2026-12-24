@@ -22,6 +22,8 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 
 ## Komutlar (hepsi sunucuda, yönetici olarak)
 
+> **Radore'deki sunucuda (v10.24 notu):** `root` şifreyle giremez. Giriş `ssh ubuntu@tr.dongu.app` ile yapılır ve aşağıdaki bütün komutların başına `sudo` yazılır (ör. `sudo dongu-durum`). Kurulum da böyle çalıştırıldı: `curl … kur.sh | sudo bash`. Şifre art arda yanlış girilirse fail2ban o adresi 10 dakika engeller.
+
 | Komut | Ne yapar |
 | --- | --- |
 | `dongu-durum` | Durum özeti. Gizli bilgi göstermez; ekran görüntüsü paylaşılabilir. |
@@ -67,6 +69,20 @@ işletim sistemi güvenlik güncellemeleri (unattended-upgrades), `dongu` adlı 
 - **Her gece 00.20:** biten günün SHA-256 özeti alınır, özetler birbirine zincirlenir, zaman damgası istenir (yalnız özet gider; damga hizmetine ulaşılamazsa ertesi gece yeniden denenir), dosya sıkıştırılıp arşive taşınır, 366 günü geçen silinir.
 - **Açma / kapama:** `BAGLANTI_KAYDI` ayarı (klasör). Tanımsızken hiçbir şey yazılmaz.
 - **Resmî istek gelirse:** yazıyı şirket yetkilisi görür; `dongu-kayit ara İLKGÜN SONGÜN KİMLİK` kayıtları yöneticiye açık bir dosyaya çıkarır. Çıktı yalnız isteyen makama verilir, sonra silinir.
+
+## E-posta ile giriş (v10.24)
+
+Oyuncu e-posta adresini yazar, adresine 6 haneli kod gider, kodu yazıp girer. Şifre yoktur. Adres hesap kaydında (bu sunucuda) durur.
+
+- **Kapalı gelir.** `EPOSTA_GONDEREN` ayarı tanımlanana kadar hiçbir posta bağlantısı kurulmaz ve giriş ekranı eskisi gibidir.
+- **Kod e-postaları şirketin Google Workspace hesabından gider** (posta aktarma hizmeti, `smtp-relay.gmail.com`, 587, şifreli). Şifre ya da anahtar gerekmez: Google sunucuyu IP adresinden tanır.
+- **Açmak için iki ayar:**
+  1. Google Workspace yönetim panelinde (Uygulamalar → Google Workspace → Gmail → Yönlendirme → SMTP geçiş hizmeti): izinli gönderenler "yalnızca alanımdaki adresler", kimlik doğrulama "yalnızca belirtilen IP adresleri" (bu sunucunun IPv4 adresi), TLS şifrelemesi gerekli. Google'a göre değişikliğin geçerli olması 24 saati bulabilir.
+  2. Sunucuda `sudo dongu-ayar EPOSTA_GONDEREN` (gönderen adres: şirket e-postasının alan adında bir adres). Sunucu yeniden başlar.
+- **Denetim:** `https://dongu.app/durum` sayfasında "E-posta ile giriş: açık · gönderilen N, gönderilemeyen M" satırı. Gönderilemeyen varsa son hata aynı satırda yazar (adres içermez).
+- **Kapatmak:** `sudo dongu-ayar EPOSTA_GONDEREN ""`. Bağlı adresler silinmez; oyuncular kayıtlı cihazlarında oynamayı sürdürür, yeniden açılınca e-postayla girebilir.
+- **Bağlantı yalnız IPv4 ile kurulur** (panele tanıtılan adresle aynı olsun diye). Öteki ayarlar (`EPOSTA_SUNUCU`, `EPOSTA_PORT`, `EPOSTA_AD`, `EPOSTA_HELO`, `EPOSTA_KULLANICI`, `EPOSTA_SIFRE`, `EPOSTA_IPV6`) için `eposta.js` başındaki açıklamaya bakılır.
+- **Kayıt:** e-posta adresi ve kod hiçbir günlüğe yazılmaz. Yasal bağlantı kaydına yalnız isteğin kendisi düşer (adres ve kod isteğin gövdesindedir; gövde yazılmaz).
 
 ## Eski sunucudan (Render + Neon) taşıma sırası
 
