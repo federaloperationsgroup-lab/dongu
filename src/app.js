@@ -6,7 +6,7 @@
   if (window.DonguI18n && DonguI18n.en && window.Okey && Okey.COLORS) Okey.COLORS.splice(0, 4, 'Fire', 'Star', 'Water', 'Sun');
   var SC = 1; // sahne ölçeği (1600×900 -> ekran)
   var ME = 0;
-  var VERSION = '10.25';
+  var VERSION = '10.26';
   var INVITE_ON = true; // v10.10 (K177): masa daveti / "Bu grupla yeniden" / arkadaşla "Oyna" — sunucu desteğiyle birlikte açılır
   // v10.02 (K139): mağaza uygulaması (Capacitor, Android + iOS) — sayfa paketten (capacitor://localhost / https://localhost) açılır, sunucu sabit dongu.app
   var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -14,7 +14,7 @@
   var SRV = NATIVE && typeof CFG.server === 'string' && /^https?:\/\/[^\/]+$/.test(CFG.server) ? CFG.server : 'https://dongu.app'; // v10.18: uygulamanın sunucusu ayardan değiştirilebilir (deneme ortamı); varsayılan dongu.app
   var SERVER_HOST = NATIVE ? SRV.replace(/^https?:\/\//, '') : location.host, SERVER_ORIGIN = NATIVE ? SRV : '';
   function srvHost() { return SERVER_HOST; }
-  var CONSENT_V = '1.1'; // v10.01 (K134): Gizlilik Politikası / Kullanım Koşulları metin sürümü — değişince onay yeniden alınır (sunucudaki CONSENT_VERSION ile aynı)
+  var CONSENT_V = '2.0'; // v10.01 (K134): Gizlilik Politikası / Kullanım Koşulları metin sürümü — değişince onay yeniden alınır (sunucudaki CONSENT_VERSION ile aynı)
   var reduceMotion = window.matchMedia && window.matchMedia(__L("(prefers-reduced-motion: reduce)")).matches;
 
   // ---------- kalıcı ayarlar ----------
@@ -316,7 +316,7 @@
   function legalLinks() { return __L("<a href=\"{0}/gizlilik\" target=\"_blank\" rel=\"noopener\">Gizlilik Politikası</a> · <a href=\"{1}/kosullar\" target=\"_blank\" rel=\"noopener\">Kullanım Koşulları</a>", [(SERVER_ORIGIN), (SERVER_ORIGIN)]); }
   function showConsent(next) {
     var prev = load('ao.consent', null);
-    overlay(__L("<h2>Başlamadan önce</h2><p>{0}</p><p class=\"note\">Kişisel verilerinin nasıl işlendiğini Gizlilik Politikası'nda, oyunun kurallarını Kullanım Koşulları'nda okuyabilirsin: <b>{1}</b>. Oyun içi altın gerçek para değildir; paraya ya da ödüle çevrilemez.</p><label class=\"consent\"><input type=\"checkbox\" id=\"cAdult\"> 18 yaşından büyüğüm ve Kullanım Koşulları'nı kabul ediyorum.</label><div class=\"row\"><button class=\"primary\" id=\"cGo\" disabled>Kabul et ve devam</button></div>", [(prev ? __L("Gizlilik Politikası ve Kullanım Koşulları güncellendi. Devam etmek için yeni Kullanım Koşulları'nı kabul etmen gerekir.") : __L("Döngü 18 yaş ve üzeri oyuncular içindir. Oyun misafir hesabıyla çalışır: e-posta, telefon veya parola istemez; hesabın bu cihazdaki anahtarla tanınır.")), (legalLinks())]), 'consentwin');
+    overlay(__L("<h2>Başlamadan önce</h2><p>{0}</p><p class=\"note\">Kişisel verilerinin nasıl işlendiğini Gizlilik Politikası'nda, oyunun kurallarını Kullanım Koşulları'nda okuyabilirsin: <b>{1}</b>. Oyun içi altın gerçek para değildir; paraya ya da ödüle çevrilemez.</p><label class=\"consent\"><input type=\"checkbox\" id=\"cAdult\"> 18 yaşından büyüğüm ve Kullanım Koşulları'nı kabul ediyorum.</label><div class=\"row\"><button class=\"primary\" id=\"cGo\" disabled>Kabul et ve devam</button></div>", [(prev ? __L("Gizlilik Politikası ve Kullanım Koşulları güncellendi. Devam etmek için yeni Kullanım Koşulları'nı kabul etmen gerekir.") : __L("Döngü 18 yaş ve üzeri oyuncular içindir. Hesap açmak için e-posta, telefon veya parola gerekmez; hesabın bu cihazdaki anahtarla tanınır.")), (legalLinks())]), 'consentwin');
     var cb = $('cAdult'), go = $('cGo'); cb.onchange = function () { go.disabled = !cb.checked; };
     go.onclick = function () { if (!cb.checked) return; store('ao.consent', { v: CONSENT_V, at: Date.now(), adult: true }); overlay(null); next(); };
   }
@@ -796,7 +796,7 @@
   function showDeleteAccount(pin) {
     if (!ACC.on) { toast(__L("Çevrim dışı: sunucu hesabı yok."), 'warn'); return; }
     if (typeof pin !== 'string') pin = ''; if (parentLock() && !pin) { askPin(__L("Hesabı silmek için ebeveyn şifresini gir."), showDeleteAccount, function () { showHelp('settings'); }); return; } // v10.23
-    overlay(__L("<h2>Hesabımı sil</h2><p><b>Geri alınamaz.</b> Hesabın (ad, karakter, altın, seviye, sahip olduğun ürünler, istatistikler), arkadaşlık ve engel listen{1} silinir. Hakkındaki şikâyet kayıtlarında kimliğin anonimleştirilir. Satın alınmış ürünler hesapla birlikte silinir ve iade edilmez (yasal hakların saklıdır); satın alma kayıtları yasal süre boyunca ayrı tutulur.</p><p class=\"note\">Oyuncu kimliğin: <code>{0}</code>. Silmeden önce \"Verilerimi indir\" ile verilerini alabilirsin.</p><div class=\"row\"><button class=\"soft\" id=\"delNo\">Vazgeç</button><button class=\"primary danger\" id=\"delYes\">Evet, hesabımı sil</button></div>", [(esc(ACC.auth.id)), (venueOn() || (ACC.player && ACC.player.features && ACC.player.features.kiraathaneVar) ? __L(", bütün özel mesajların ve kıraathanen") : __L(" ve bütün özel mesajların"))]));
+    overlay(__L("<h2>Hesabımı sil</h2><p><b>Geri alınamaz.</b> Hesabın (ad, karakter, altın, seviye, sahip olduğun ürünler, istatistikler, bağladıysan e-posta adresin ve Google bağın), arkadaşlık ve engel listen{1} silinir. Hakkındaki şikâyet kayıtlarında kimliğin anonimleştirilir. Satın alınmış ürünler hesapla birlikte silinir ve iade edilmez (yasal hakların saklıdır); satın alma ve bağlantı kayıtları yasal süre boyunca ayrı tutulur.</p><p class=\"note\">Oyuncu kimliğin: <code>{0}</code>. Silmeden önce \"Verilerimi indir\" ile verilerini alabilirsin.</p><div class=\"row\"><button class=\"soft\" id=\"delNo\">Vazgeç</button><button class=\"primary danger\" id=\"delYes\">Evet, hesabımı sil</button></div>", [(esc(ACC.auth.id)), (venueOn() || (ACC.player && ACC.player.features && ACC.player.features.kiraathaneVar) ? __L(", bütün özel mesajların ve kıraathanen") : __L(" ve bütün özel mesajların"))]));
     $('delNo').onclick = function () { showHelp('settings'); };
     $('delYes').onclick = function () { $('delYes').disabled = true; api('/api/social/delete', accBody({ confirm: 'SIL', pin: pin }), function (e) { if (e) { toast(e.message, 'warn'); $('delYes').disabled = false; return; }
       try { if (SOC.ws) { SOC.ws.onclose = null; SOC.ws.close(); } } catch (ex) {} try { localStorage.clear(); } catch (ex) {} ACC.auth = null; ACC.on = false; ACC.player = null; ACC.tried = false;

@@ -51,7 +51,7 @@ function capInit(cfg) { // sayfa betiklerinden ÖNCE çalışır: uygulama ortam
   const SET = { tutorialDone: true, welcomed: true, meldHinted: true, tipSkin: true, tipStore: true, sound: false, speed: 'fast', hints: false };
   const open = async (o) => { // o: { native, platform, lang, w, h, mobile }
     const b = await L.launch({ w: o.w || 1366, h: o.h || 768, mobile: o.mobile, lang: o.lang });
-    await b.ctx.addInitScript((s) => { try { if (!localStorage.getItem('ao.settings')) localStorage.setItem('ao.settings', JSON.stringify(s)); if (!localStorage.getItem('ao.consent')) localStorage.setItem('ao.consent', JSON.stringify({ v: '1.1', at: Date.now(), adult: true })); } catch (e) {} }, SET);
+    await b.ctx.addInitScript((s) => { try { if (!localStorage.getItem('ao.settings')) localStorage.setItem('ao.settings', JSON.stringify(s)); if (!localStorage.getItem('ao.consent')) localStorage.setItem('ao.consent', JSON.stringify({ v: '2.0', at: Date.now(), adult: true })); } catch (e) {} }, SET);
     if (o.native) { await b.ctx.exposeFunction('__gpBuy', gpBuy); if (o.appleSrv) await b.ctx.route('**/api/iap/products', async (route) => { const resp = await route.fetch(), j = await resp.json(); j.store.apple = true; await route.fulfill({ response: resp, json: j }); }); /* appleSrv: sunucu App Store doğrulamasını destekliyormuş gibi (iPhone ekran metinleri denensin diye; gerçek destek ayrı sürümde) */
       await b.ctx.addInitScript(capInit, { oldApp: !!o.oldApp, owned: o.owned || [], config: Object.assign({ server: BASE }, o.store === false ? { store: false } : {}, o.ads === false ? {} : { admob: { test: true, rewardedAndroid: 'ca-app-pub-0000/android-odul', rewardedIos: 'ca-app-pub-0000/ios-odul' } }), prices: PRICES, platform: o.platform || 'android' }); }
     await b.page.goto(BASE + '/'); return b; };
@@ -360,7 +360,7 @@ function capInit(cfg) { // sayfa betiklerinden ÖNCE çalışır: uygulama ortam
   // ---- İngilizce: kurtarma pencereleri
   await b2.browser.close(); const b3 = await L.launch({ lang: 'en' }); const p3 = b3.page; await p3.goto(BASE + '/'); await p3.waitForSelector('#gRecover', { timeout: 20000 });
   ok((await p3.evaluate(() => document.querySelector('#gRecover').textContent)) === 'Restore my account', 'İngilizce giriş ekranı: "Restore my account"');
-  await p3.evaluate(() => localStorage.setItem('ao.consent', JSON.stringify({ v: '1.1', at: Date.now(), adult: true }))); await p3.click('#gRecover'); await p3.waitForSelector('#rvCode', { timeout: 6000 }); let t3 = await ovText(p3);
+  await p3.evaluate(() => localStorage.setItem('ao.consent', JSON.stringify({ v: '2.0', at: Date.now(), adult: true }))); await p3.click('#gRecover'); await p3.waitForSelector('#rvCode', { timeout: 6000 }); let t3 = await ovText(p3);
   ok(/Restore my account/.test(t3) && /12-character/.test(t3) && !/(Vazgeç|Geri yükle|kodu yaz)/.test(t3), 'İngilizce geri yükleme penceresi', t3.slice(0, 160));
   await p3.fill('#rvCode', 'ABCD-EFGH-JKMN'); await p3.click('#rvGo'); await p3.waitForTimeout(900); const tt = (await L.ui(p3)).toasts.join('|'); ok(/No account found/.test(tt), 'sunucu hatası İngilizce gösterilir', tt);
   await p3.fill('#rvCode', code2); await p3.click('#rvGo'); await p3.waitForSelector('#lbPlay', { timeout: 15000 }); await p3.waitForTimeout(800); await p3.click('#nav-ayar'); await p3.waitForSelector('#sRecover', { timeout: 6000 });

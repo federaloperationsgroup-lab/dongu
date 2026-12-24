@@ -19,7 +19,7 @@ async function launch(opts) {
 // temiz başlangıç: onay verilmiş, ayarlar / gardırop isteğe bağlı
 async function fresh(page, url, settings, wardrobe) {
   await page.goto(url || TEST);
-  await page.evaluate(({ s, w }) => { const l = localStorage.getItem('ao.lang'); localStorage.clear(); if (l) localStorage.setItem('ao.lang', l); localStorage.setItem('ao.consent', JSON.stringify({ v: '1.1', at: Date.now(), adult: true })); if (s) localStorage.setItem('ao.settings', JSON.stringify(s)); if (w) localStorage.setItem('ao.wardrobe', JSON.stringify(w)); }, { s: settings || null, w: wardrobe || null });
+  await page.evaluate(({ s, w }) => { const l = localStorage.getItem('ao.lang'); localStorage.clear(); if (l) localStorage.setItem('ao.lang', l); localStorage.setItem('ao.consent', JSON.stringify({ v: '2.0', at: Date.now(), adult: true })); if (s) localStorage.setItem('ao.settings', JSON.stringify(s)); if (w) localStorage.setItem('ao.wardrobe', JSON.stringify(w)); }, { s: settings || null, w: wardrobe || null });
   await page.reload();
 }
 const FAST = { hints: false, speed: 'fast', sound: false, assist: true, claimTime: 3 };

@@ -9,6 +9,8 @@ for f in $(ls $O/tests | grep -v '^out$'); do [ -f $O/tests/$f ] && cp $O/tests/
 # v10.24: web/ altındaki küçük dosyalar da eşitlenir (sw, manifest, yasal sayfalar). Eşitlenmedikleri için src/web/yasal eski kalmış, ortam yeniden kurulunca
 # İletişim bağlantısı olmayan eski sayfalar çalışma klasörüne gelmişti (qa_ebeveyn yakaladı). Görseller (web/assets) ve index.html kopyalanmaz.
 mkdir -p $R/src/web/yasal && cp $O/web/sw.js $O/web/manifest.webmanifest $R/src/web/ && cp $O/web/yasal/*.html $R/src/web/yasal/
+# v10.26: yasal metinlerin kaynağı da eşitlenir (temel metin, şirket paragrafları, değişiklik listesi, yürürlük tarihi); build-yasal.py sayfaları bunlardan üretir.
+mkdir -p $R/src/yasal/kaynak && cp $O/yasal/kaynak/*.html $R/src/yasal/kaynak/ && cp $O/yasal/degisiklikler.py $O/yasal/yururluk.txt $R/src/yasal/
 git add -A src
 git status --short | head -30
 git -c user.name="Döngü" -c user.email="dongu@users.noreply.github.com" commit -q -m "src: $V ($MSG)

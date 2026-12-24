@@ -15,7 +15,7 @@ function post(port, p, body, ctype) { return new Promise((res) => { const d = ty
 async function up(port, logFile, waitBots) { for (let i = 0; i < 150; i++) { const r = await get(port, '/durum'); if (r.status === 200) break; await sleep(150); } if (waitBots && logFile) { for (let i = 0; i < 100; i++) { try { if (/gizli botlar hazır/.test(fs.readFileSync(logFile, 'utf8'))) return true; } catch (e) {} await sleep(150); } } return true; }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const form = (o) => Object.keys(o).map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
-const consent = { v: '1.1', at: Date.now(), adult: true };
+const consent = { v: '2.0', at: Date.now(), adult: true };
 async function guest(port, name) { const r = await post(port, '/api/guest', { name, avatar: { v: 2, name }, consent }); return r.json; }
 async function admin(port, key, id, islem, deger) { return post(port, '/yonetim/oyuncu-islem?key=' + key, form({ id, islem, deger: deger == null ? '' : String(deger) }), 'application/x-www-form-urlencoded'); }
 // ham WebSocket istemcisi: msgs, view (son state), wait(pred, ms)
