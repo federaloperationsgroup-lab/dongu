@@ -6,6 +6,7 @@ var Economy = require('./economy.js'); // ödül, seviye, görev, günlük giri�
 var Mod = require('./moderation.js'); // v10.11 (K178): ad süzgeci
 var Baglanti = require('./baglanti.js'); // v10.23 (K239)
 var Eposta = require('./eposta.js'); // v10.24 (K274): giriş kodu e-postası
+var Google = require('./google.js'); // v10.25 (K276): Google kimlik belgesinin doğrulanması (yalnız GOOGLE_GIRIS_ID tanımlıysa)
 
 var START_COINS = Economy.CONFIG.welcomeGold;
 var RESULT_GAP = parseInt(process.env.RESULT_GAP_MS) || 30000; // antrenman eli bildirimi arası en az süre
@@ -28,6 +29,7 @@ function init(opts, cb) {
       .then(function () { return DB.query('CREATE TABLE IF NOT EXISTS match_log (id SERIAL PRIMARY KEY, at TIMESTAMPTZ DEFAULT now(), data JSONB NOT NULL)'); }) // v9.76 ölçüm: el/maç kayıtları
       .then(function () { return DB.query("CREATE INDEX IF NOT EXISTS players_rec ON players ((data->>'rec'))").catch(function () {}); }) // v10.18: kurtarma koduyla arama
       .then(function () { return DB.query("CREATE UNIQUE INDEX IF NOT EXISTS players_email ON players ((data->>'email')) WHERE data->>'email' IS NOT NULL").catch(function (e) { console.log('e-posta dizini kurulamadı: ' + e.message); }); }) // v10.24: bir adres tek hesaba bağlanır
+      .then(function () { return DB.query("CREATE UNIQUE INDEX IF NOT EXISTS players_google ON players ((data->>'google')) WHERE data->>'google' IS NOT NULL").catch(function (e) { console.log('google dizini kurulamadı: ' + e.message); }); }) // v10.25: bir Google hesabı tek oyun hesabına bağlanır
       .then(function () { mode = 'postgres'; wipeIfRequested(function () { cb(null, mode); }); })
       .catch(function (e) { if (DB_REQUIRED) return dbFatal(e.message); DB = null; fileMode(cb, e.message); });
   } else if (DB_REQUIRED) dbFatal('DATABASE_URL tanımlı değil');
@@ -79,6 +81,7 @@ function wipeIfRequested(cb) {
   });
 }
 function flushFile() { saveTimer = null; try { fs.mkdirSync(path.dirname(FILE), { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(mem)); } catch (e) {} }
+process.on('exit', function () { if (!DB && saveTimer) flushFile(); }); // v10.25: dosya deposunda (veritabanısız deneme kurulumu) kapanıştan hemen önceki değişiklik yazılmadan kalmasın; Postgres'te etkisiz
 function get(id, cb) {
   if (!id || typeof id !== 'string' || id.length > 40) return cb(null, null);
   if (DB) DB.query('SELECT data FROM players WHERE id=$1', [id]).then(function (r) { cb(null, r.rows[0] ? r.rows[0].data : null); }).catch(function (e) { cb(e); });
@@ -148,13 +151,13 @@ function ownedActions(p) { // sahip olunan (satın alınmış ya da karakterle a
 function freeLeft(p, id) { return (p && p.freeSkins && p.freeSkins[id]) || 0; }
 function useFreeSkin(p, id) { if (!(freeLeft(p, id) > 0)) return false; p.freeSkins[id]--; p.freeUsed = p.freeUsed || {}; p.freeUsed[id] = Date.now(); return true; }
 function featuresOf(p) { // v10.21 (K222): açık/kapalı bölümler; kapalıyken oyuncunun eski kıraathanesi varsa "saklanıyor" notu için kiraathaneVar
-  var F = Economy.CONFIG.features, f = { kiraathane: !!F.kiraathane, altinMasa: !!F.altinMasa, sohbet: F.sohbet !== false, eposta: Eposta.enabled() /* v10.24 */ }; // sohbet (v10.23, K242)
+  var F = Economy.CONFIG.features, f = { kiraathane: !!F.kiraathane, altinMasa: !!F.altinMasa, sohbet: F.sohbet !== false, eposta: Eposta.enabled() /* v10.24 */, google: Google.enabled() /* v10.25 */ }; // sohbet (v10.23, K242)
   if (!f.kiraathane) { try { if (require('./venues.js').ofOwner(p.id)) f.kiraathaneVar = true; } catch (e) {} }
   return f;
 }
 function publicView(p) {
   var now = Date.now(), lv = levelOf(p.xp), ec = Economy.summary(p, now);
-  return { id: p.id, name: p.name, avatar: p.avatar, coins: p.coins, xp: p.xp, level: lv.level, prefs: p.prefs || {}, xpInto: lv.into, xpNeed: lv.need, owned: p.owned, stats: p.stats, econ: ec, bonusReady: !ec.login, bonusIn: ec.login ? Math.max(0, ec.nextDayAt - now) : 0, consent: p.consent ? p.consent.v : null, consentReq: CONSENT_V, notices: p.notices || [], tutorialRewarded: !!p.tutorialRewarded, mode: mode, economyVersion: Economy.CONFIG.version, features: featuresOf(p), parent: parentView(p), /* v10.23 (K243) */ email: p.email ? maskEmail(p.email) : null, /* v10.24 (K274): maskeli */ freeSkins: p.freeSkins || {}, skinGiftNew: !!p.skinGiftNew, arenas: (p.arenas || ['koy']).slice(), league: Economy.leagueSummary(p, now), ads: process.env.ADS_OFF === '1' ? null : Economy.adSummary(p, now), /* v10.19 (K208) */ skinUses: p.skinUses || {}, grants: Economy.charGrants(p.owned), muteUntil: p.muteUntil > now ? p.muteUntil : 0, nameLockUntil: p.nameLockUntil > now ? p.nameLockUntil : 0, /* v10.11 (K178) */ badges: (p.badges || []).slice(-6), badgeNew: p.badgeNew || null }; // badges (v10.09, K174): sezon sonu lig rozetleri (ilk 3) // skinUses/grants (v9.88): satın alınmış kullanım hakları, karakter sahipliğiyle ücretsiz skinler // arenas (v9.86): açılmış mekânlar · league (v9.87): bu sezonun Döngü Puanı özeti
+  return { id: p.id, name: p.name, avatar: p.avatar, coins: p.coins, xp: p.xp, level: lv.level, prefs: p.prefs || {}, xpInto: lv.into, xpNeed: lv.need, owned: p.owned, stats: p.stats, econ: ec, bonusReady: !ec.login, bonusIn: ec.login ? Math.max(0, ec.nextDayAt - now) : 0, consent: p.consent ? p.consent.v : null, consentReq: CONSENT_V, notices: p.notices || [], tutorialRewarded: !!p.tutorialRewarded, mode: mode, economyVersion: Economy.CONFIG.version, features: featuresOf(p), parent: parentView(p), /* v10.23 (K243) */ email: p.email ? maskEmail(p.email) : null, /* v10.24 (K274): maskeli */ google: !!p.google, /* v10.25 (K276): yalnız bağlı mı */ freeSkins: p.freeSkins || {}, skinGiftNew: !!p.skinGiftNew, arenas: (p.arenas || ['koy']).slice(), league: Economy.leagueSummary(p, now), ads: process.env.ADS_OFF === '1' ? null : Economy.adSummary(p, now), /* v10.19 (K208) */ skinUses: p.skinUses || {}, grants: Economy.charGrants(p.owned), muteUntil: p.muteUntil > now ? p.muteUntil : 0, nameLockUntil: p.nameLockUntil > now ? p.nameLockUntil : 0, /* v10.11 (K178) */ badges: (p.badges || []).slice(-6), badgeNew: p.badgeNew || null }; // badges (v10.09, K174): sezon sonu lig rozetleri (ilk 3) // skinUses/grants (v9.88): satın alınmış kullanım hakları, karakter sahipliğiyle ücretsiz skinler // arenas (v9.86): açılmış mekânlar · league (v9.87): bu sezonun Döngü Puanı özeti
 }
 function takeView(p) { var v = publicView(p), dirty = false; if (p.skinGiftNew) { delete p.skinGiftNew; dirty = true; } if (p.badgeNew) { delete p.badgeNew; dirty = true; } return { view: v, dirty: dirty }; } // v10.09: yeni lig rozeti bildirimi de bir kez // hoş geldin bildirimi bir kez: bayrak ilk görünümle düşer (kayıt çağıranın tek yazmasıyla)
 function create(body, cb, mut) { // mut(p): kayıt yazılmadan önce ek alan (v10.24: e-posta ile açılan hesap)
@@ -402,14 +405,14 @@ function emailCheck(email, code) { // null: kod doğru (ve tüketildi); aksi hâ
 // Cihazdaki hesapta ebeveyn kilidi varsa giriş ekranından başka hesaba geçilmez, yeni hesap da açılmaz: kilit, yeni bir hesaba geçilerek atlanamaz (K243).
 // Kilitli hesabın kendi adresiyle girişi serbesttir. Adres bağlamak isteyen Ayarlar → Hesap'ı kullanır (şifre sorulur).
 var EM_LOCKED = 'Bu cihazdaki hesapta ebeveyn kilidi var. E-postanı bu hesaba Ayarlar → Hesap bölümünden bağlayabilirsin; başka hesaba geçmek için önce kilidi kaldır.';
-function deviceLocked(body, email, cb) { // cb(true): cihazdaki (anahtarı doğrulanan) hesap kilitli ve adres onun değil
+function deviceLocked(body, own, cb) { // cb(true): cihazdaki (anahtarı doğrulanan) hesap kilitli ve girişte kullanılan kimlik (adres / Google hesabı) onun değil; own(p) → kimlik bu hesabın mı
   if (!(body && body.id && body.token)) return cb(false);
-  auth(body, function (e, p) { cb(!e && !!p && !p.bot && !!p.parent && p.email !== email); });
+  auth(body, function (e, p) { cb(!e && !!p && !p.bot && !!p.parent && !own(p)); });
 }
 function emailLogin(body, cb, req) { // POST /api/eposta/giris {email, code, [id, token], name, avatar, owned, consent} → {id, token, player, created | linked}
   if (!Eposta.enabled()) return cb(new Error('E-posta ile giriş şu an kapalı.'));
   body = body || {}; var email = normEmail(body.email); if (!email) return cb(new Error('Geçerli bir e-posta adresi yaz.'));
-  deviceLocked(body, email, function (locked) {
+  deviceLocked(body, function (p) { return p.email === email; }, function (locked) {
   if (locked) return cb(new Error(EM_LOCKED)); // kod harcanmadan
   var bad = emailCheck(email, body.code); if (bad) return cb(bad);
   var now = Date.now();
@@ -454,8 +457,95 @@ function emailUnlink(body, cb) { // POST /api/eposta/kaldir {id, token, pin} →
     delete p.email; delete p.emailAt; delete p.emailUsedAt; fin(null, function () { return { ok: true, player: publicView(p) }; }, true);
   });
 }
-function loginOptions(body, cb) { // POST /api/giris/secenekler [id, token] → {eposta, google[, kilit]}: giriş ekranı hangi düğmeleri göstersin (hesap gerekmez); kilit: cihazdaki hesapta ebeveyn kilidi var
-  var o = { eposta: Eposta.enabled(), google: false }; if (!(body && body.id && body.token)) return cb(null, o);
+// ---- v10.25 (K276): Google ile giriş. Uygulama Android'in giriş penceresini açar (yalnız oyuncu düğmeye basınca), Google'ın verdiği kimlik belgesini buraya
+// yollar; google.js belgeyi doğrular. Hesap kaydında yalnız Google'ın hesabı tanıtan numarasının özeti durur (p.google); belgedeki e-posta, ad ve resim okunmaz.
+// Tekrar saldırısına karşı: giriş penceresinden önce buradan tek kullanımlık bir değer (nonce) alınır, 5 dakika geçerlidir, belgeyle geri gelir ve bir kez kullanılır.
+// Kurallar e-posta ile girişle aynı: kimlik bir hesaba bağlıysa o hesaba girilir; değilse cihazdaki (anahtarı doğrulanan, Google'a bağlı olmayan) hesaba bağlanır;
+// o da yoksa yeni hesap açılır. Cihazdaki hesap ebeveyn kilitliyse buradan başka hesaba geçilmez, yeni hesap açılmaz (K279).
+var G_TTL = parseInt(process.env.GOOGLE_NONCE_MS) || 5 * 60000, G_PER_IP = parseInt(process.env.GOOGLE_IP_SINIR) || 30, gNonces = {}, gIp = {};
+var G_LOCKED = 'Bu cihazdaki hesapta ebeveyn kilidi var. Google hesabını bu hesaba Ayarlar → Hesap bölümünden bağlayabilirsin; başka hesaba geçmek için önce kilidi kaldır.';
+var G_BAD = 'Google girişi doğrulanamadı; yeniden dene.';
+function gDup(e) { return e && /players_google|duplicate key/i.test(e.message || '') ? new Error('Bu Google hesabı başka bir oyun hesabına bağlı.') : e; }
+function findByGoogle(key, cb) {
+  if (DB) return DB.query("SELECT data FROM players WHERE data->>'google' = $1 LIMIT 1", [key]).then(function (r) { cb(null, r.rows[0] ? r.rows[0].data : null); }).catch(cb);
+  var hit = null; Object.keys(mem).some(function (k) { if (mem[k] && mem[k].google === key) { hit = mem[k]; return true; } return false; }); cb(null, hit);
+}
+function sweepGoogle(at) { var t = at || Date.now(); Object.keys(gNonces).forEach(function (k) { if (gNonces[k] < t) delete gNonces[k]; }); Object.keys(gIp).forEach(function (k) { gIp[k] = gIp[k].filter(function (x) { return t - x < REC_WINDOW; }); if (!gIp[k].length) delete gIp[k]; }); }
+setInterval(function () { sweepGoogle(); }, 60000).unref();
+function googleNonce(body, cb, req) { // POST /api/google/nonce → {nonce}: giriş penceresi açılmadan önce alınır (hesap gerekmez)
+  if (!Google.enabled()) return cb(new Error('Google ile giriş şu an kapalı.'));
+  var ip = clientIp(req), now = Date.now(); if (Object.keys(gIp).length > 5000) gIp = {}; if (Object.keys(gNonces).length > 20000) sweepGoogle(now);
+  var t = gIp[ip] = (gIp[ip] || []).filter(function (x) { return now - x < REC_WINDOW; });
+  if (t.length >= G_PER_IP) return cb(new Error('Çok fazla giriş denemesi; 10 dakika sonra yeniden dene.'));
+  t.push(now); var n = crypto.randomBytes(24).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); gNonces[n] = now + G_TTL;
+  cb(null, { nonce: n });
+}
+function googleCheck(idToken, cb) { // cb(Error) ya da cb(null, key): belge doğru, nonce bizim ve ilk kez kullanılıyor
+  Google.verify(idToken, function (e, g) {
+    if (e) return cb(e);
+    var t = g.nonce ? gNonces[g.nonce] : 0; if (g.nonce) delete gNonces[g.nonce]; // tek kullanımlık
+    if (!t || Date.now() > t) { console.log('google girişi reddedildi: nonce'); return cb(new Error(G_BAD)); }
+    cb(null, g.key);
+  });
+}
+function googleLogin(body, cb, req) { // POST /api/google/giris {idToken, [id, token], name, avatar, owned, consent} → {id, token, player, created | linked}
+  if (!Google.enabled()) return cb(new Error('Google ile giriş şu an kapalı.'));
+  body = body || {};
+  googleCheck(body.idToken, function (e0, key) {
+    if (e0) return cb(e0);
+    deviceLocked(body, function (p) { return p.google === key; }, function (locked) {
+      if (locked) return cb(new Error(G_LOCKED));
+      var now = Date.now();
+      withLock('google:' + key, function (relG) {
+        var out = function (e, o) { relG(); cb(gDup(e), o); };
+        findByGoogle(key, function (e, hit) {
+          if (e) return out(e);
+          if (hit && !hit.bot) return withLock(hit.id, function (release) { get(hit.id, function (e2, p) { // Google hesabı bir oyun hesabına bağlı: o hesaba girilir
+            if (e2 || !p || p.google !== key) { release(); return out(e2 || new Error('Hesap bulunamadı; yeniden dene.')); }
+            p.googleUsedAt = now; put(p, function (e3) { release(); if (e3) return out(e3); console.log('google ile giriş: ' + p.id); out(null, { id: p.id, token: p.token, player: publicView(p) }); }); }); });
+          var fresh = function () { create(body, function (e4, o) { if (!e4 && o) { o.created = true; console.log('google ile yeni hesap: ' + o.id); } out(e4, o); }, function (p) { p.google = key; p.googleAt = now; }); };
+          if (!(body.id && body.token)) return fresh();
+          withLock(String(body.id), function (release) { auth(body, function (e5, p) {
+            if (!e5 && p && !p.bot && p.parent) { release(); return out(new Error(G_LOCKED)); } // kilit bu arada kurulduysa
+            if (e5 || !p || p.bot || p.google) { release(); return fresh(); } // cihazdaki hesap doğrulanamadı ya da başka bir Google hesabına bağlı: bu kimlik için yeni hesap
+            p.google = key; p.googleAt = now; put(p, function (e6) { release(); if (e6) return out(e6); console.log('google bağlandı (girişte): ' + p.id); out(null, { id: p.id, token: p.token, player: publicView(p), linked: true }); }); }); });
+        });
+      });
+    });
+  });
+}
+function googleLink(body, cb) { // POST /api/google/bagla {id, token, idToken, pin} → {ok, player}: açık hesaba Google hesabı bağlar
+  if (!Google.enabled()) return cb(new Error('Google ile giriş şu an kapalı.'));
+  body = body || {};
+  auth(body, function (e, p0) { // önce hesap ve ebeveyn şifresi (yanlış şifre Google girişini boşa harcatmasın), sonra belge
+    if (e) return cb(e); if (p0.bot) return cb(new Error('Bu hesaba Google hesabı bağlanamaz.'));
+    var pl0 = parentCheck(p0, body.pin); if (pl0) return cb(pl0);
+    googleCheck(body.idToken, function (e1, key) {
+      if (e1) return cb(e1);
+      withLock('google:' + key, function (relG) { // kilit sırası girişle aynı: önce kimlik, sonra hesap
+        lockedAuth(body, function (e2, o) { relG(); cb(gDup(e2), o); }, function (p, fin) {
+          if (p.bot) return fin(new Error('Bu hesaba Google hesabı bağlanamaz.'));
+          if (p.parent && !p0.parent) return fin(new Error('Ebeveyn şifresi gerekli.')); // kilit bu arada kurulduysa
+          findByGoogle(key, function (e3, hit) {
+            if (e3) return fin(e3);
+            if (hit && hit.id !== p.id) return fin(new Error('Bu Google hesabı başka bir oyun hesabına bağlı. O hesaba geçmek için giriş ekranında "Google ile Giriş"i kullan.'));
+            p.google = key; p.googleAt = Date.now(); fin(null, function () { return { ok: true, player: publicView(p) }; }, true);
+          });
+        });
+      });
+    });
+  });
+}
+function googleUnlink(body, cb) { // POST /api/google/kaldir {id, token, pin} → {ok, player}: bağ hesap kaydından silinir
+  lockedAuth(body, cb, function (p, fin) {
+    var pl = parentCheck(p, body.pin); if (pl) return fin(pl);
+    if (!p.google) return fin(null, { ok: true, player: publicView(p) });
+    delete p.google; delete p.googleAt; delete p.googleUsedAt; fin(null, function () { return { ok: true, player: publicView(p) }; }, true);
+  });
+}
+function loginOptions(body, cb) { // POST /api/giris/secenekler [id, token] → {eposta, google[, googleId][, kilit]}: giriş ekranı hangi düğmeleri göstersin (hesap gerekmez); kilit: cihazdaki hesapta ebeveyn kilidi var
+  var o = { eposta: Eposta.enabled(), google: Google.enabled() }; if (o.google) o.googleId = Google.clientId(); // istemci kimliği uygulamaya buradan gider (depoya yazılmaz)
+  if (!(body && body.id && body.token)) return cb(null, o);
   auth(body, function (e, p) { if (!e && p && !p.bot && p.parent) o.kilit = true; cb(null, o); });
 }
 function grant(acc, fn, cb) { // sunucu içi: oyuncuyu doğrula (id+token), fn ile değiştir (Economy.* çağrıları fn içinde), kaydet; fn hata atarsa kayıt değişmez. v9.86: hesap kilidi altında
@@ -607,7 +697,7 @@ function handleHttp(req, res, url) {
       res.writeHead(e ? 400 : 200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(e ? { error: e.message } : out));
     };
-    var fn = { '/api/guest': create, '/api/me': me, '/api/bonus': bonus, '/api/buy': buy, '/api/result': result, '/api/tutorial': tutorial, '/api/skinuse': skinUse, '/api/lig': leaderboard, '/api/recovery/get': recoveryGet, '/api/recovery/rotate': recoveryRotate, '/api/recover': recover, '/api/parent': parent /* v10.23 */, '/api/eposta/kod': emailCode, '/api/eposta/giris': emailLogin, '/api/eposta/bagla': emailLink, '/api/eposta/kaldir': emailUnlink, '/api/giris/secenekler': loginOptions /* v10.24 (K274) */ }[url]; // v10.18: kurtarma kodu
+    var fn = { '/api/guest': create, '/api/me': me, '/api/bonus': bonus, '/api/buy': buy, '/api/result': result, '/api/tutorial': tutorial, '/api/skinuse': skinUse, '/api/lig': leaderboard, '/api/recovery/get': recoveryGet, '/api/recovery/rotate': recoveryRotate, '/api/recover': recover, '/api/parent': parent /* v10.23 */, '/api/eposta/kod': emailCode, '/api/eposta/giris': emailLogin, '/api/eposta/bagla': emailLink, '/api/eposta/kaldir': emailUnlink, '/api/giris/secenekler': loginOptions /* v10.24 (K274) */, '/api/google/nonce': googleNonce, '/api/google/giris': googleLogin, '/api/google/bagla': googleLink, '/api/google/kaldir': googleUnlink /* v10.25 (K276) */ }[url]; // v10.18: kurtarma kodu
     if (!fn) { for (var i = 0; i < routes.length; i++) if (url.indexOf(routes[i].prefix) === 0) { try { routes[i].fn(url, body, done); } catch (ex) { done(ex); } return; } res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"error":"yok"}'); return; }
     fn(body, done, req);
   });
@@ -688,4 +778,4 @@ function introCount(p) { return Economy.bakCharges(ownedIntroVals(p).length, p.o
 function paidLeft(p, id) { return (p && p.skinUses && p.skinUses[id]) || 0; }
 function usePaidSkin(p, id) { if (!(paidLeft(p, id) > 0)) return false; p.skinUses[id]--; return true; }
 function ownsIntro(p, val) { return ownedIntroVals(p).indexOf(val) >= 0; } // satın alınmış ya da karakter sahipliğiyle açılmış
-module.exports = { emailPending: function () { return { kod: Object.keys(emCodes).length, ip: Object.keys(emIp).length }; }, sweepEmail: sweepEmail, maskEmail: maskEmail, /* v10.24 (K274) */ get: get, remove: remove, parentCheck: parentCheck, parentReset: parentReset, /* v10.23 (K243) */ scrubMatchLog: scrubMatchLog, inactiveIds: inactiveIds, sweepTries: sweepTries, recTriesN: function () { return Object.keys(recTries).length; }, /* v10.22 */ search: search, adminEdit: adminEdit, catalogItem: catalogItem, catalogList: catalogList, /* v10.07 (K164) yönetim */ addNotice: addNotice, CONSENT_V: CONSENT_V, /* v10.01 */ /* v9.93: sosyal modül (ad/görünüm/seviye özeti) */ lastWipe: function () { return lastWipe; }, withLock: withLock, leagueChanged: leagueChanged, leaderboard: leaderboard, logMatch: logMatch, matchCounts: matchCounts, matchSummary: matchSummary, cleanCosmetics: cleanCosmetics, cleanAvatar: cleanAvatar, ensureSkinGift: ensureSkinGift, freeLeft: freeLeft, useFreeSkin: useFreeSkin, skinIds: skinIds, init: init, handleHttp: handleHttp, route: route, save: put, db: function () { return DB; }, auth: auth, ownsIntro: ownsIntro, introCount: introCount, ownedActions: ownedActions, paidLeft: paidLeft, usePaidSkin: usePaidSkin, grant: grant, releaseEscrows: releaseEscrows, levelOf: levelOf, publicView: publicView, Economy: Economy, modeName: function () { return mode; }, count: function (cb) { if (DB) DB.query("SELECT count(*)::int AS n FROM players WHERE (data->>'bot') IS DISTINCT FROM 'true'").then(function (r) { cb(r.rows[0].n); }).catch(function () { cb(-1); }); else cb(Object.keys(mem).filter(function (k) { return mem[k] && !mem[k].bot; }).length); }, /* v10.09 (K171): gizli bot hesapları sayılmaz */ listBots: listBots, metaGet: metaGet, metaSet: metaSet, awardSeasonBadges: awardSeasonBadges };
+module.exports = { emailPending: function () { return { kod: Object.keys(emCodes).length, ip: Object.keys(emIp).length }; }, sweepEmail: sweepEmail, maskEmail: maskEmail, /* v10.24 (K274) */ googlePending: function () { return { nonce: Object.keys(gNonces).length, ip: Object.keys(gIp).length }; }, sweepGoogle: sweepGoogle, /* v10.25 (K276) */ get: get, remove: remove, parentCheck: parentCheck, parentReset: parentReset, /* v10.23 (K243) */ scrubMatchLog: scrubMatchLog, inactiveIds: inactiveIds, sweepTries: sweepTries, recTriesN: function () { return Object.keys(recTries).length; }, /* v10.22 */ search: search, adminEdit: adminEdit, catalogItem: catalogItem, catalogList: catalogList, /* v10.07 (K164) yönetim */ addNotice: addNotice, CONSENT_V: CONSENT_V, /* v10.01 */ /* v9.93: sosyal modül (ad/görünüm/seviye özeti) */ lastWipe: function () { return lastWipe; }, withLock: withLock, leagueChanged: leagueChanged, leaderboard: leaderboard, logMatch: logMatch, matchCounts: matchCounts, matchSummary: matchSummary, cleanCosmetics: cleanCosmetics, cleanAvatar: cleanAvatar, ensureSkinGift: ensureSkinGift, freeLeft: freeLeft, useFreeSkin: useFreeSkin, skinIds: skinIds, init: init, handleHttp: handleHttp, route: route, save: put, db: function () { return DB; }, auth: auth, ownsIntro: ownsIntro, introCount: introCount, ownedActions: ownedActions, paidLeft: paidLeft, usePaidSkin: usePaidSkin, grant: grant, releaseEscrows: releaseEscrows, levelOf: levelOf, publicView: publicView, Economy: Economy, modeName: function () { return mode; }, count: function (cb) { if (DB) DB.query("SELECT count(*)::int AS n FROM players WHERE (data->>'bot') IS DISTINCT FROM 'true'").then(function (r) { cb(r.rows[0].n); }).catch(function () { cb(-1); }); else cb(Object.keys(mem).filter(function (k) { return mem[k] && !mem[k].bot; }).length); }, /* v10.09 (K171): gizli bot hesapları sayılmaz */ listBots: listBots, metaGet: metaGet, metaSet: metaSet, awardSeasonBadges: awardSeasonBadges };

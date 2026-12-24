@@ -84,6 +84,18 @@ Oyuncu e-posta adresini yazar, adresine 6 haneli kod gider, kodu yazıp girer. �
 - **Bağlantı yalnız IPv4 ile kurulur** (panele tanıtılan adresle aynı olsun diye). Öteki ayarlar (`EPOSTA_SUNUCU`, `EPOSTA_PORT`, `EPOSTA_AD`, `EPOSTA_HELO`, `EPOSTA_KULLANICI`, `EPOSTA_SIFRE`, `EPOSTA_IPV6`) için `eposta.js` başındaki açıklamaya bakılır.
 - **Kayıt:** e-posta adresi ve kod hiçbir günlüğe yazılmaz. Yasal bağlantı kaydına yalnız isteğin kendisi düşer (adres ve kod isteğin gövdesindedir; gövde yazılmaz).
 
+## Google ile giriş (v10.25)
+
+Oyuncu Android uygulamasında "Google ile Giriş"e basar; Android'in kendi penceresinde Google hesabını seçer. Uygulama Google'ın verdiği kimlik belgesini bu sunucuya yollar; sunucu belgeyi doğrular. Hesap kaydında yalnız Google'ın o hesabı tanıtan numarasının özeti durur; e-posta, ad ve resim saklanmaz.
+
+- **Kapalı gelir.** `GOOGLE_GIRIS_ID` ayarı tanımlanana kadar hiçbir bağlantı kurulmaz ve oyunda Google düğmesi görünmez.
+- **Açmak için:** Google Cloud'da giriş kaydı yapılır (uygulama bilgileri, bir "Web application" istemcisi ve uygulamanın paket adı ile imza parmak izini taşıyan bir "Android" istemcisi). Sonra sunucuda `sudo dongu-ayar GOOGLE_GIRIS_ID` çalıştırılır ve "Web application" istemci kimliği yazılır. Sunucu yeniden başlar. İstemci kimliği depoya ve sohbete yazılmaz; uygulama onu sunucudan alır.
+- **Sunucu Google'a oyuncu verisi göndermez.** Yalnız Google'ın herkese açık imza anahtarlarını indirir (`www.googleapis.com`).
+- **Doğrulama kitaplığı:** `jose` (güncelleme sırasında `npm install` ile kurulur). Ayar yapılmadan önce de denetlenebilir: `https://dongu.app/durum` sayfasında "Google ile giriş: kapalı (istemci kimliği tanımlı değil; doğrulama kitaplığı hazır)" yazmalıdır. "doğrulama kitaplığı yüklenemedi" yazıyorsa kitaplık kurulamamıştır: Google ile giriş kapalı kalır, oyun çalışır. Kurulumu yeniden denemek için sunucuda sırayla: `cd /opt/dongu/app && sudo -u dongu -H npm install --omit=dev --no-audit --no-fund` ve `sudo systemctl restart dongu` (`dongu-guncelle --zorla` kitaplıkları yeniden kurmaz: yalnız `package.json` değiştiyse kurar).
+- **Denetim:** `https://dongu.app/durum` sayfasında "Google ile giriş: açık · doğrulanan N, reddedilen M".
+- **Kapatmak:** `sudo dongu-ayar GOOGLE_GIRIS_ID ""`. Bağlar silinmez; oyuncular kayıtlı cihazlarında oynamayı sürdürür.
+- **Herkese açık deneme imza anahtarı (`mobile/debug-test.keystore`) Google Cloud'a tanıtılmaz:** deneme paketinde Google ile giriş çalışmaz; Google Play'in dahili test kanalından kurulan paketle denenir.
+
 ## Eski sunucudan (Render + Neon) taşıma sırası
 
 1. Sunucu alınır, `kur.sh` çalıştırılır; `dongu-durum` temiz çıkar.

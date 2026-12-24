@@ -3,8 +3,23 @@ package app.dongu.store;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.CancellationSignal;
 
 import androidx.activity.result.ActivityResult;
+import androidx.core.content.ContextCompat;
+import androidx.credentials.ClearCredentialStateRequest;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.ClearCredentialException;
+import androidx.credentials.exceptions.GetCredentialCancellationException;
+import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException;
+import androidx.credentials.exceptions.GetCredentialUnsupportedException;
+import androidx.credentials.exceptions.NoCredentialException;
 
 import com.android.billingclient.api.BillingClient;
 import com.android.billingclient.api.BillingClientStateListener;
@@ -24,6 +39,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.android.play.core.review.ReviewManager;
 import com.google.android.play.core.review.ReviewManagerFactory;
 
@@ -46,10 +63,16 @@ import java.util.Map;
  * v10.22 — mağaza dışı iki küçük iş (ayrı eklenti kurmamak için burada):
  *   saveText({ name, text, mime }) → {}   telefonun "nereye kaydedilsin" penceresi (izin istemez); oyuncu satın alma belgesini ve verilerini dosya olarak kaydeder
  *   review()                       → {}   Google Play'in kendi puan verme penceresi; gösterip göstermemeye Google karar verir, sonuç bildirilmez
+ * v10.25 — Google ile giriş (K276; ayrı eklenti kurmamak için burada):
+ *   googleSignIn({ clientId, nonce }) → { idToken }   Android'in kendi "Google ile oturum aç" penceresi (Credential Manager). Yalnız oyuncu düğmeye basınca çağrılır;
+ *                                                     uygulama açılışında kendiliğinden giriş denenmez. Dönen kimlik belgesi oyuna verilir, oyun sunucuya yollar, sunucu doğrular.
+ *                                                     Belge burada saklanmaz ve günlüğe yazılmaz; e-posta, ad gibi alanlar okunmaz.
+ *   googleSignOut()                   → {}            Google bağı kaldırılınca çağrılır: cihazdaki giriş durumu temizlenir (sonraki girişte hesap yeniden sorulur).
  * Olay: "purchases" — ödeme penceresi dışında gelen satın alma (bekleyen ödemenin onaylanması).
  *
  * Altını bu eklenti vermez: satın alma belirteci sunucuya gider, sunucu Google Play'e sorup hesaba işler.
  * Hata kodları: cancelled, owned, unavailable, billing_unavailable, network, busy, bad_args, store_N, store_error.
+ * Google ile giriş hata kodları: cancelled (oyuncu vazgeçti), no_account (cihazda Google hesabı yok ya da yeniden giriş gerekiyor), unavailable, failed, bad_args.
  * Dayanıklılık: Faturalandırma kurulamazsa uygulama yine açılır (mağaza kapalı kalır); beklenmeyen hata çağrıyı yanıtsız bırakmaz.
  */
 @CapacitorPlugin(name = "DonguStore")
@@ -363,6 +386,94 @@ public class DonguStorePlugin extends Plugin implements PurchasesUpdatedListener
                 manager.launchReviewFlow(a, task.getResult()).addOnCompleteListener(done -> call.resolve(new JSObject()));
             });
         } catch (Throwable t) { // Google Play'siz cihaz: sessizce geçilir
+            call.resolve(new JSObject());
+        }
+    }
+
+    /**
+     * Google ile giriş (v10.25): Android'in giriş penceresini açar ve Google'ın verdiği kimlik belgesini oyuna döndürür.
+     * İstekte yalnız "Google ile oturum aç" seçeneği vardır (Google'ın düğme akışı kuralı). clientId: Google Cloud'daki Web istemci kimliği (sunucudan gelir);
+     * nonce: sunucunun verdiği tek kullanımlık değer (belgenin içinde geri gelir, sunucu karşılaştırır).
+     */
+    @PluginMethod
+    public void googleSignIn(final PluginCall call) {
+        final String clientId = call.getString("clientId", "");
+        final String nonce = call.getString("nonce", "");
+        final Activity activity = getActivity();
+        if (clientId == null || clientId.isEmpty()) {
+            call.reject("clientId gerekli", "bad_args");
+            return;
+        }
+        if (activity == null) {
+            call.reject("Ekran hazır değil", "unavailable");
+            return;
+        }
+        try {
+            GetSignInWithGoogleOption.Builder option = new GetSignInWithGoogleOption.Builder(clientId);
+            if (nonce != null && !nonce.isEmpty()) option.setNonce(nonce);
+            GetCredentialRequest request = new GetCredentialRequest.Builder().addCredentialOption(option.build()).build();
+            CredentialManager.create(activity).getCredentialAsync(activity, request, new CancellationSignal(), ContextCompat.getMainExecutor(activity),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse result) {
+                        try {
+                            Credential credential = result.getCredential();
+                            String type = credential.getType();
+                            boolean google = GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(type)
+                                || "com.google.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_SIWG_CREDENTIAL".equals(type);
+                            if (!(credential instanceof CustomCredential) || !google) {
+                                call.reject("Beklenmeyen kimlik türü", "failed");
+                                return;
+                            }
+                            String idToken = GoogleIdTokenCredential.createFrom(credential.getData()).getIdToken();
+                            if (idToken == null || idToken.isEmpty()) {
+                                call.reject("Kimlik belgesi boş", "failed");
+                                return;
+                            }
+                            JSObject out = new JSObject();
+                            out.put("idToken", idToken); // yalnız oyuna döner; burada saklanmaz, günlüğe yazılmaz
+                            call.resolve(out);
+                        } catch (Throwable t) { // belge okunamadı (kitaplık sürümü uyuşmazlığı vb.)
+                            call.reject("Kimlik belgesi okunamadı", "failed");
+                        }
+                    }
+
+                    @Override
+                    public void onError(GetCredentialException e) { // hata sınıfları: developer.android.com, androidx.credentials.exceptions (1.2.0'dan beri)
+                        if (e instanceof GetCredentialCancellationException) call.reject("Vazgeçildi", "cancelled"); // oyuncu vazgeçti (Google'a göre kayıt yanlışsa da bu döner)
+                        else if (e instanceof NoCredentialException) call.reject("Google hesabı bulunamadı", "no_account"); // cihazda oturumu açık Google hesabı yok
+                        else if (e instanceof GetCredentialProviderConfigurationException || e instanceof GetCredentialUnsupportedException)
+                            call.reject("Google ile giriş bu cihazda kullanılamıyor", "unavailable"); // Google Play hizmetleri yok, kapalı ya da eski
+                        else call.reject("Google ile giriş tamamlanamadı", "failed"); // yarıda kesildi vb.: oyuncu yeniden dener
+                    }
+                });
+        } catch (Throwable t) { // Google Play hizmetleri olmayan cihaz ya da kitaplık hatası: uygulama çökmez
+            call.reject("Google ile giriş bu cihazda kullanılamıyor", "unavailable");
+        }
+    }
+
+    /** Google bağı kaldırıldığında cihazdaki giriş durumunu temizler (Google'ın önerisi: çıkışta clearCredentialState). Sonuç oyuna bildirilmez. */
+    @PluginMethod
+    public void googleSignOut(final PluginCall call) {
+        try {
+            Activity activity = getActivity();
+            if (activity == null) {
+                call.resolve(new JSObject());
+                return;
+            }
+            CredentialManager.create(activity).clearCredentialStateAsync(new ClearCredentialStateRequest(), new CancellationSignal(), ContextCompat.getMainExecutor(activity),
+                new CredentialManagerCallback<Void, ClearCredentialException>() {
+                    @Override
+                    public void onResult(Void result) {
+                        call.resolve(new JSObject());
+                    }
+
+                    @Override
+                    public void onError(ClearCredentialException e) {
+                        call.resolve(new JSObject());
+                    }
+                });
+        } catch (Throwable t) {
             call.resolve(new JSObject());
         }
     }

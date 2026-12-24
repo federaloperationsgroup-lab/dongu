@@ -33,4 +33,9 @@ dependencies {
     implementation "androidx.appcompat:appcompat:${appCompatVersion}"
     implementation 'com.android.billingclient:billing:8.0.0'
     implementation 'com.google.android.play:review:2.0.2' // v10.22: Google Play'in puan verme penceresi
+    // v10.25 (K276): Google ile giriş — Android'in giriş penceresi (Credential Manager). Sürümler: androidx.credentials son kararlı 1.6.0 (8 Nisan 2026);
+    // googleid Google'ın alıştırma sayfasındaki 1.1.1. Yalnız oyuncu "Google ile Giriş"e basınca çalışır; açılışta kendiliğinden bir şey yapmaz.
+    implementation 'androidx.credentials:credentials:1.6.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
 }
