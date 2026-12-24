@@ -60,6 +60,7 @@ jobs:
           cp mobile/android/app/build/outputs/apk/debug/app-debug.apk out/dongu.apk   # sabit ad: .../releases/download/android-latest/dongu.apk hep son sürüm
           cp mobile/android/app/build/outputs/bundle/release/app-release.aab out/dongu-release-unsigned-$(cat mobile/version.txt).aab
           { echo "sürüm $(cat mobile/version.txt) kod $(cat mobile/versioncode.txt) commit ${{ github.sha }} derleme #${{ github.run_number }}"; echo "--- AndroidManifest (MainActivity) ---"; tr '\n' ' ' < mobile/android/app/src/main/AndroidManifest.xml | grep -o '<activity[^>]*MainActivity[^>]*' | tr ' ' '\n' | grep -E 'screenOrientation|android:name|configChanges|launchMode' ; echo "--- build.gradle ---"; grep -E 'versionCode|versionName|applicationId' mobile/android/app/build.gradle; echo "--- styles.xml ---"; grep -E 'windowFullscreen|NoActionBarLaunch' mobile/android/app/src/main/res/values/styles.xml; echo "--- izinler (kaynak) ---"; grep -o 'uses-permission[^/]*' mobile/android/app/src/main/AndroidManifest.xml; echo "--- v10.19: reklam kimliği, oyun kategorisi, büyük ekran ---"; grep -o 'appCategory="[^"]*"\|com.google.android.gms.ads.APPLICATION_ID" android:value="[^"]*"\|PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY" android:value="[^"]*"' mobile/android/app/src/main/AndroidManifest.xml; echo "--- SDK düzeyleri (variables.gradle) ---"; grep -E 'minSdkVersion|compileSdkVersion|targetSdkVersion' mobile/android/variables.gradle; echo "--- eklentiler (kurulan sürümler) ---"; (cd mobile && npm ls --depth=0 2>/dev/null | grep -E '@capacitor|dongu-store|admob'); echo "--- v10.20: yedekleme ve faturalandırma ---"; grep -o 'allowBackup="[^"]*"\|fullBackupContent="[^"]*"' mobile/android/app/src/main/AndroidManifest.xml; grep -h 'billingclient' mobile/plugins/dongu-store/android/build.gradle; grep -o 'DonguStore[A-Za-z]*' mobile/android/app/src/main/assets/capacitor.plugins.json | sort -u; echo "--- APK'dan okunan (aapt2) ---"; AAPT="$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/aapt2"; "$AAPT" dump badging out/dongu.apk | grep -E "^package:|^sdkVersion|^targetSdkVersion|^uses-permission|^application-label:"; "$AAPT" dump xmltree --file AndroidManifest.xml out/dongu.apk | grep -E "appCategory|APPLICATION_ID|RESTRICTED_RESIZABILITY|screenOrientation" | head -8; echo "--- www ---"; find mobile/www -type f | wc -l; grep -o "VERSION = '[0-9.]*'" mobile/www/index.html | head -1; grep -c "window.DONGU_CONFIG" mobile/www/index.html; echo "--- APK imzası ---"; "$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner" verify --print-certs out/dongu.apk | grep -i 'SHA-256'; } > out/build-info.txt 2>&1 || true
+          python3 mobile/paket-bilgisi.py "out/dongu-release-unsigned-$(cat mobile/version.txt).aab" >> out/build-info.txt 2>&1 || true   # v10.26.1: mağazaya gidecek paketin (AAB) birleşmiş bildirimi: sürüm kodu, hedef API, izinlerin tam listesi
           cat out/build-info.txt   # v10.19: günlükte de görünsün (deneme dalı derlemelerinde sürüm sayfasına yüklenmez)
           ls -la out
       - uses: actions/upload-artifact@v4
@@ -77,3 +78,42 @@ jobs:
           for a in $(gh release view android-latest --json assets --jq '.assets[].name'); do case "$a" in *"-$V."*|build-info.txt|dongu.apk|dongu-debug-10.18.apk) ;; *) gh release delete-asset android-latest "$a" -y || true;; esac; done   # dongu-debug-10.18.apk: eski kabuklu (Capacitor 7) son sürüm; yeni kabuk gerçek telefonda doğrulanana kadar yedek olarak durur
           gh release upload android-latest out/* --clobber
           gh release edit android-latest --notes "Sürüm $V · derleme #${{ github.run_number }} · $(date -u +%Y-%m-%dT%H:%MZ) · commit ${{ github.sha }}. APK telefona doğrudan kurulur; AAB Play Console için (imzalanır)."
+      - name: İmzalı paket (Google Play'e yüklenecek; yükleme anahtarı GitHub'ın gizli ayarlarında tanımlıysa)
+        # v10.26.1: anahtar ve şifre yalnız bu adıma, ortam değişkeni olarak verilir; dosyaya, günlüğe ya da komut satırına yazılmaz (mobile/imzala.sh).
+        # Bu adımda yalnız kendi betiğimiz ve Java'nın kendi araçları (keytool, jarsigner) çalışır; dışarıdan hiçbir şey indirilmez.
+        # Gizli ayar tanımlı değilse adım hiçbir şey üretmeden geçer. Bu adım öteki çıktılar yayımlandıktan sonra çalışır: imza hatası testerların APK'sını etkilemez.
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          IMZA_ANAHTARI_BASE64: ${{ secrets.IMZA_ANAHTARI_BASE64 }}
+          IMZA_SIFRESI: ${{ secrets.IMZA_SIFRESI }}
+          IMZA_ANAHTAR_SIFRESI: ${{ secrets.IMZA_ANAHTAR_SIFRESI }}
+          IMZA_TAKMA_AD: ${{ secrets.IMZA_TAKMA_AD }}
+        run: |
+          V=$(cat mobile/version.txt); K=$(cat mobile/versioncode.txt); mkdir -p imzali
+          sh mobile/imzala.sh "out/dongu-release-unsigned-$V.aab" "imzali/dongu-release-$V.aab" | tee imzali/imza-bilgisi.txt
+          [ -f "imzali/dongu-release-$V.aab" ] || { rm -rf imzali; exit 0; }
+          { echo "sürüm $V kod $K commit ${{ github.sha }} derleme #${{ github.run_number }}"; echo "paket özeti (SHA-256): $(sha256sum "imzali/dongu-release-$V.aab" | cut -d' ' -f1)"; } >> imzali/imza-bilgisi.txt
+      - name: İmzalı paketin içeriği (paket adı, sürüm kodu, izinler; uyuşmazsa paket yayımlanmaz)
+        # Gizli ayarlar bu adıma verilmez. Sürüm kodu ya da paket adı beklenenle uyuşmuyorsa derleme burada kırılır ve imzalı paket sürüm sayfasına konmaz.
+        if: github.ref == 'refs/heads/main' && hashFiles('imzali/*.aab') != ''
+        shell: bash
+        run: |
+          V=$(cat mobile/version.txt); K=$(cat mobile/versioncode.txt)
+          python3 mobile/paket-bilgisi.py "imzali/dongu-release-$V.aab" --beklenen-kod "$K" --beklenen-paket app.dongu.okey | tee -a imzali/imza-bilgisi.txt
+          echo "--- imzalı paket ---"; cat imzali/imza-bilgisi.txt; ls -la imzali
+      - name: İmzalı paketi yayımla (play-paketi sürüm sayfası)
+        if: github.ref == 'refs/heads/main' && hashFiles('imzali/*.aab') != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=$(cat mobile/version.txt); K=$(cat mobile/versioncode.txt)
+          gh release view play-paketi >/dev/null 2>&1 || gh release create play-paketi --prerelease --title "Google Play paketi (imzalı)" --notes "Google Play'e yüklenecek imzalı uygulama paketi (AAB). Telefona doğrudan kurulmaz; Play Console'da sürüm oluştururken yüklenir."
+          for a in $(gh release view play-paketi --json assets --jq '.assets[].name'); do gh release delete-asset play-paketi "$a" -y || true; done   # sayfada yalnız son paket kalsın
+          gh release upload play-paketi imzali/* --clobber
+          gh release edit play-paketi --notes "Sürüm $V (kod $K) · derleme #${{ github.run_number }} · $(date -u +%Y-%m-%dT%H:%MZ) · commit ${{ github.sha }}. Google Play'e yüklenecek imzalı paket (AAB); Play Console'da sürüm oluştururken yüklenir."
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('imzali/*.aab') != ''
+        with:
+          name: "play-paketi-${{ github.run_number }}"
+          path: "imzali/"
+          retention-days: 30
