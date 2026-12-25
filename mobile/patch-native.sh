@@ -58,8 +58,24 @@ ios)
   plutil -replace UIRequiresFullScreen -bool true "$P"
   plutil -replace CFBundleDisplayName -string "Döngü" "$P"
   plutil -replace CFBundleShortVersionString -string "$V" "$P"
+  # v10.28: App Store Connect aynı yapı numarasını iki kez kabul etmez; derleme sırası (GitHub) sona eklenir: 1028.35
+  [ -n "$YAPI_NO" ] && CODE="$CODE.$YAPI_NO"
   plutil -replace CFBundleVersion -string "$CODE" "$P"
   plutil -replace ITSAppUsesNonExemptEncryption -bool false "$P"
+  # v10.28: diller (App Store sayfasında "Türkçe, İngilizce" yazar; ödeme ve dosya pencereleri telefonun diliyle açılır), oyun kategorisi, 64 bit cihaz
+  plutil -replace CFBundleDevelopmentRegion -string tr "$P"
+  plutil -replace CFBundleLocalizations -json '["tr","en"]' "$P"
+  plutil -replace LSApplicationCategoryType -string public.app-category.board-games "$P"
+  plutil -replace UIRequiredDeviceCapabilities -json '["arm64"]' "$P"
+  # v10.28: ana ekran kendi sınıfımızdır (ios-ekle/DonguEkran.swift: ıstakada taş sürüklerken sistem hareketi oyunu bölmesin)
+  SB=ios/App/App/Base.lproj/Main.storyboard
+  sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="DonguEkran" customModule="App" customModuleProvider="target"/' "$SB"
+  grep -q 'customClass="DonguEkran"' "$SB" || { echo "HATA: ana ekran sınıfı değiştirilemedi (Capacitor şablonu değişmiş olabilir)"; exit 1; }
+  # Capacitor 8 pencereyi storyboard'dan değil SceneDelegate.swift'ten kurar (sanal iPhone denemesinde görüldü); sınıf orada da değişir
+  SD=ios/App/App/SceneDelegate.swift
+  sed -i '' 's/rootViewController = CAPBridgeViewController()/rootViewController = DonguEkran()/' "$SD"
+  grep -q 'rootViewController = DonguEkran()' "$SD" || { echo "HATA: SceneDelegate'te ana ekran sınıfı değiştirilemedi"; exit 1; }
+  ruby ios-proje.rb   # DonguEkran.swift + PrivacyInfo.xcprivacy projeye eklenir
   # v10.19: AdMob uygulama kimliği + reklam ağı kimlikleri (skadnetwork.txt: Google'ın yayımladığı liste). İzleme izni (ATT) istenmez; reklamlar kişiselleştirilmemiş istenir.
   # v10.20: yalnız reklam açıkken (ads: true)
   if [ "$ADS" = "1" ]; then

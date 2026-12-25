@@ -1,8 +1,8 @@
 {
   "name": "dongu-store",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
-  "description": "Döngü mağaza eklentisi: Google Play Faturalandırma'ya doğrudan bağlanır (aracı hizmet yok). Ürün fiyatı, satın alma, bekleyen satın almalar, tüketme; v1.1: metni dosya olarak kaydetme ve Google Play puan penceresi. v1.2: Google ile giriş (Android'in giriş penceresi; yalnız oyuncu düğmeye basınca). v1.3: iPhone (App Store, StoreKit 2): ürün fiyatı, satın alma, bekleyen satın almalar, kapatma, dosya kaydetme, puan penceresi.",
+  "description": "Döngü mağaza eklentisi: Google Play Faturalandırma'ya doğrudan bağlanır (aracı hizmet yok). Ürün fiyatı, satın alma, bekleyen satın almalar, tüketme; v1.1: metni dosya olarak kaydetme ve Google Play puan penceresi. v1.2: Google ile giriş (Android'in giriş penceresi; yalnız oyuncu düğmeye basınca). v1.3: iPhone (App Store, StoreKit 2): ürün fiyatı, satın alma, bekleyen satın almalar, kapatma, dosya kaydetme, puan penceresi. v1.4: iPhone'da oyun kayıtları iCloud yedeğine girmez.",
   "license": "UNLICENSED",
   "capacitor": {
     "android": {

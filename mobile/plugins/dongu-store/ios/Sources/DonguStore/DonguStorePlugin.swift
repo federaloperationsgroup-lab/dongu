@@ -10,7 +10,7 @@ import UIKit
 /// Apple'a oyuncu kimliği verilmez (K244; appAccountToken kullanılmaz). Google ile giriş iPhone'da yoktur.
 /// Hata kodları: cancelled, unavailable, billing_unavailable, network, busy, bad_args, store_error, write_error.
 @objc(DonguStorePlugin)
-public class DonguStorePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
+public class DonguStorePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "DonguStorePlugin"
     public let jsName = "DonguStore"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -28,6 +28,8 @@ public class DonguStorePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
     private var saveFile: URL?
 
     override public func load() {
+        keepOutOfBackup()
+        NotificationCenter.default.addObserver(self, selector: #selector(keepOutOfBackup), name: UIApplication.didEnterBackgroundNotification, object: nil)
         // Ödeme penceresi dışında gelen satın almalar (onay bekleyen ödemenin onaylanması, yarıda kalan işlem)
         updates = Task.detached { [weak self] in
             for await result in Transaction.updates {
@@ -38,6 +40,16 @@ public class DonguStorePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
     }
 
     deinit { updates?.cancel() }
+
+    /// v10.28: hesap anahtarı ve oyun kayıtları (sayfanın deposu: Library/WebKit) iCloud ve bilgisayar yedeğine girmez; Android'deki allowBackup="false" ile aynı kural.
+    /// Klasör yeniden oluşturulabildiği için işaret her açılışta ve arka plana geçişte yenilenir.
+    @objc private func keepOutOfBackup() {
+        guard var dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?.appendingPathComponent("WebKit", isDirectory: true) else { return }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+    }
 
     /// Kaydı oyunun beklediği biçime çevirir. İmzayı cihaz doğrulayamadıysa da yollanır: son sözü sunucu söyler.
     /// İade edilmiş kayıt oyuna verilmez, burada kapatılır.
@@ -193,7 +205,7 @@ public class DonguStorePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         }
     }
 
-    private func saveDone(_ ok: Bool) {
+    fileprivate func saveDone(_ ok: Bool) {
         if let f = saveFile { try? FileManager.default.removeItem(at: f) }
         let call = saveCall
         saveCall = nil
@@ -201,15 +213,20 @@ public class DonguStorePlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         if ok { call?.resolve() } else { call?.reject("Vazgeçildi", "cancelled") }
     }
 
-    public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { saveDone(true) }
-
-    public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { saveDone(false) }
-
     /// App Store'un kendi puan penceresi; gösterip göstermemeye Apple karar verir.
     @objc func review(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            if let scene = self.bridge?.viewController?.view.window?.windowScene { SKStoreReviewController.requestReview(in: scene) }
+            if let scene = self.bridge?.viewController?.view.window?.windowScene {
+                if #available(iOS 16.0, *) { AppStore.requestReview(in: scene) } else { SKStoreReviewController.requestReview(in: scene) }
+            }
             call.resolve()
         }
     }
+}
+
+// Dosya penceresinin yanıtları ayrı bir uzantıdadır: Apple bu yanıtları ana iş parçacığına bağlar; sınıfın geri kalanı (mağaza kayıtlarını dinleyen iş) bağlı değildir.
+extension DonguStorePlugin: UIDocumentPickerDelegate {
+    public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { saveDone(true) }
+
+    public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { saveDone(false) }
 }
