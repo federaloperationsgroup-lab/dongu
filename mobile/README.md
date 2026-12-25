@@ -56,6 +56,10 @@ Anahtar **Team Key** ve yetkisi **Admin** olmalı: imza sertifikasını Apple sa
 
 **`deneme` işi** — yalnız `ios-deneme` dalında ya da elle: oyun sanal iPhone 17 Pro, 17 Pro Max, 16e, iPad Pro 13" ve iPad mini'de gezilir (`ios-test/surucu.js`; sayfa ile Mac arasındaki köprü `ios-test/kanal.js`, mağaza paketine girmez). App Store satın alması Apple'ın deneme mağazasıyla sınanır (`ios-test/DonguStoreTests.swift`, ürünler `ios-test/Dongu.storekit`). Oyun aynı Mac'te açılan yerel sunucuya bağlanır; canlıya hesap açılmaz. Görüntüler ve günlükler geçici `ios-deneme` sayfasına konur. Derleme iletisinde `[arsiv]` geçerse `magaza` işi de çalışır; `[yalniz]` geçerse sanal cihazlar açılmaz.
 
+**Canlı sunucuyla denemeler** (mağazaların inceleme ekibinin yolu; yurt dışındaki makine):
+- `ci/erisim.yml`: oyunun ve sitenin adresleri, uygulama kökeniyle istek ve canlı bağlantı, sertifika zinciri. 20 saniye; hesap açmaz.
+- `ci/canli-ios.yml` + `ios-test/canli.js`: mağazaya giden ayarlarla (sunucu `https://dongu.app`, şifresiz bağlantı yasak) İngilizce sanal iPhone ve iPad; misafir hesabı açar, bot masası oynar, hesabı oyunun kendi düğmesiyle siler. Hızlı Katıl'a basmaz. İkisi de elle ya da `ios-deneme` dalında dosyaları değişince çalışır; `main`'e gönderimde çalışmaz.
+
 **iPhone'a özgü bilinenler:**
 - Sayfanın kökeni `capacitor://localhost`tur (http değil). Köken denetimi yapan her kod `NATIVE` durumunu da kabul etmelidir (v10.28'de canlı bağlantı bu yüzden hiç açılmıyordu).
 - Ses dosyaları `.ogg` ve `.mp3` olarak iki biçimde bulunur (`assets/sfx`); iPhone `.mp3`'ü yükler. Yeni ses iki biçimde eklenir.

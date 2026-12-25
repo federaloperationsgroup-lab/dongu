@@ -36,6 +36,7 @@ const kart = () => js("var c = document.querySelector('#overlay .card') || docum
     await js("document.querySelector('#wPlay').click()"); ok(await until("document.querySelector('#lbPlay')", 20000), 'lobi'); await sleep(6000); shot('04-lobi');
     ok(await until("AO.soc && AO.soc.ws && AO.soc.ws.readyState === 1 && /^wss:\\/\\/dongu\\.app/.test(AO.soc.ws.url)", 20000), 'canlı bağlantı açık (wss://dongu.app)');
     ok(await js("return await new Promise(function (r) { AO.api('/api/me', AO.accBody(), function (e, p) { r(!e && !!p); }); })"), 'sunucu hesabı tanıyor');
+    console.log('  pano: ' + JSON.stringify(await js("return { guvenli: window.isSecureContext, api: !!(navigator.clipboard && navigator.clipboard.writeText), eski: document.queryCommandSupported('copy') }")));
     ok(await until('AO.sounds()[0] === AO.sounds()[1]', 30000), 'sesler', (await js('return AO.sounds()')).join('/'));
     await js("DonguApp.overlay(null); AO.showStore('altin')"); await sleep(6000); shot('05-magaza'); const m = await kart(); console.log('  mağaza: ' + m); ok(/[\$₺]\s?\d|\d\s?(TL|USD)/.test(m), "mağaza fiyatları Apple'dan geldi");
     await js("DonguApp.overlay(null); AO.showLobby(); AO.tables(AO.rooms[0])"); await sleep(2500); shot('06-masalar'); console.log('  masalar: ' + (await kart()));
@@ -45,6 +46,7 @@ const kart = () => js("var c = document.querySelector('#overlay .card') || docum
     shot('09-masa-sonra'); ok(await js("return !!(AO.state() && AO.state().players && AO.state().players[0].hand.length >= 13)"), 'el oynanıyor');
     const g = await js('return window.__GUNLUK'); ok(g.length === 0, 'sayfa hatası yok', g.slice(0, 5).join(' | ')); ok(acilis === 1, 'sayfa düşmedi', acilis + ' açılış');
     await js("DonguApp.overlay(null); AO.help('settings')"); await sleep(1200); await js("document.querySelector('#sMenu').click()"); await until("document.querySelector('#lvYes')", 6000); await js("var b = document.querySelector('#lvYes'); if (b) b.click(); return 1"); await sleep(2500);
+    await js("AO.help('settings')"); await sleep(900); await js("document.querySelector('#helpClose').click()"); await sleep(1500); const lb = await js("return { ekran: AO.app.state, mac: !!AO.state(), lobi: !!document.querySelector('#lbPlay') }"); ok(lb.ekran === 'LOBBY' && !lb.mac && lb.lobi, 'maçtan çıkınca lobide kalıyor (maç arkada sürmüyor)', JSON.stringify(lb));
     await sil(); await js("setTimeout(function () { document.querySelector('#delDone').click(); }, 60); return 1"); await sleep(5000); ok(await until("document.querySelector('#gGuest')", 60000), 'silince giriş ekranına dönüyor'); shot('13-yeniden-giris');
   } catch (e) { ok(false, 'beklenmeyen hata', e.message); shot('99-hata'); try { if (hesap) await sil(); } catch (x) { console.log('  hesap silinemedi: ' + x.message); } }
   if (hesap) console.log('UYARI deneme hesabı canlı sunucuda kaldı');
