@@ -107,7 +107,7 @@ function runLock(id, q) {
   try { task(release); } catch (e) { release(); throw e; }
 }
 // v10.01 (K134): yasal metin onayı — istemci ilk açılışta 18+ ve Gizlilik Politikası / Kullanım Koşulları onayını alır; sürüm metin sürümüdür (gizlilik-ve-kullanim-kosullari-v1.md).
-var CONSENT_V = String(process.env.CONSENT_VERSION || '2.0'); // v10.26: yasal metinlerin 2. sürümü (24 Aralık 2026); istemcideki CONSENT_V ile aynı olmalı
+var CONSENT_V = String(process.env.CONSENT_VERSION || '3.0'); // v10.28: yasal metinlerin 3. sürümü (App Store eki); istemcideki CONSENT_V ile aynı olmalı
 function cleanConsent(c) { if (!c || typeof c !== 'object' || typeof c.v !== 'string') return null; return { v: c.v.slice(0, 10), at: typeof c.at === 'number' ? c.at : Date.now(), adult: c.adult !== false }; }
 function remove(id, cb) { // v10.01: hesap silme (sosyal/mesaj/şikâyet temizliği social.js'de; burada yalnız oyuncu kaydı)
   if (!id || typeof id !== 'string') return cb(new Error('kimlik'));

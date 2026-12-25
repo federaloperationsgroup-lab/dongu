@@ -31,4 +31,9 @@ function badName(raw) {
   for (var m = 0; m < SQUASH_RAW.length; m++) if (sqRaw.indexOf(SQUASH_RAW[m]) >= 0) return true;
   return false;
 }
-module.exports = { badName: badName };
+// v10.28: özel mesajlardaki kaba sözü gizler (•••). Oyunda, mesajı ALAN telefonda çalışır; sunucudaki metin değişmez. Ayarlar → "Kaba söz süzgeci" ile kapatılır.
+function mask(text) {
+  var t = String(text == null ? '' : text).replace(/(^|\s)((?:\S\s+){3,}\S)(?=\s|$)/g, function (m, a, b) { return badName(b) ? a + '•••' : m; }); // "a m k a" gibi tek tek yazılmış harfler
+  return t.replace(/\S+/g, function (w) { return w !== '•••' && badName(w) ? '•••' : w; });
+}
+module.exports = { badName: badName, mask: mask };

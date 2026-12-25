@@ -1,0 +1,91 @@
+{
+  "identifier": "D0NGU001",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "49.99",
+      "familyShareable": false,
+      "internalID": "1000000001",
+      "localizations": [
+        {
+          "description": "Deneme",
+          "displayName": "Küçük Kese",
+          "locale": "tr"
+        }
+      ],
+      "productID": "altin_kucuk",
+      "referenceName": "Küçük Kese",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "129.99",
+      "familyShareable": false,
+      "internalID": "1000000002",
+      "localizations": [
+        {
+          "description": "Deneme",
+          "displayName": "Orta Kese",
+          "locale": "tr"
+        }
+      ],
+      "productID": "altin_orta",
+      "referenceName": "Orta Kese",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "299.99",
+      "familyShareable": false,
+      "internalID": "1000000003",
+      "localizations": [
+        {
+          "description": "Deneme",
+          "displayName": "Büyük Kese",
+          "locale": "tr"
+        }
+      ],
+      "productID": "altin_buyuk",
+      "referenceName": "Büyük Kese",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "649.99",
+      "familyShareable": false,
+      "internalID": "1000000004",
+      "localizations": [
+        {
+          "description": "Deneme",
+          "displayName": "Dev Kese",
+          "locale": "tr"
+        }
+      ],
+      "productID": "altin_dev",
+      "referenceName": "Dev Kese",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "29.99",
+      "familyShareable": false,
+      "internalID": "1000000005",
+      "localizations": [
+        {
+          "description": "Deneme",
+          "displayName": "Başlangıç Paketi",
+          "locale": "tr"
+        }
+      ],
+      "productID": "baslangic",
+      "referenceName": "Başlangıç Paketi",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_locale": "tr",
+    "_storefront": "TUR",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

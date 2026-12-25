@@ -1,54 +1,174 @@
 name: iOS (Döngü)
+# v10.28: üç iş vardır.
+#   magaza: main'e her gönderimde (mobile/ ya da bu dosya değişince) ve elle: iPhone / iPad uygulaması derlenir, arşivlenir; Apple anahtarları depo ayarlarında
+#           tanımlıysa imzalanıp App Store Connect'e yüklenir (incelemeye göndermez; onu ekip yapar). Anahtar yoksa derleme denetlenir, yükleme atlanır.
+#   deneme: ios-deneme dalında ve elle ("deneme" kutusu): oyun GitHub'daki Mac'te sanal iPhone ve iPad'de gezilir, App Store satın alması Apple'ın deneme mağazasında sınanır.
+#   anahtar: yalnız Apple anahtarlarını sınar (birkaç saniye, Mac istemez): elle ("anahtar" kutusu) ya da ios-deneme dalında iletide [anahtar] geçince.
+# ios-deneme dalında iletiye yazılan sözcükler: [arsiv] mağaza işi de çalışır · [yalniz] sanal cihaz denemesi çalışmaz · [anahtar] yalnız anahtar sınanır
 on:
   workflow_dispatch:
+    inputs:
+      deneme: { description: 'Sanal iPhone denemesini de çalıştır', type: boolean, default: false }
+      anahtar: { description: 'Yalnız Apple anahtarlarını sına', type: boolean, default: false }
   push:
-    branches: [main]
+    branches: [main, ios-deneme]
     paths: ['mobile/**', '.github/workflows/ios.yml']
 permissions:
   contents: write
 jobs:
-  build:
-    runs-on: macos-latest
+  anahtar:
+    if: inputs.anahtar || (github.ref == 'refs/heads/ios-deneme' && contains(github.event.head_commit.message, '[anahtar]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Apple anahtarlarını sına
+        env: { P8: "${{ secrets.APPLE_KEY_P8 }}", KID: "${{ secrets.APPLE_KEY_ID }}", ISS: "${{ secrets.APPLE_ISSUER_ID }}", TEAM: "${{ secrets.APPLE_TEAM_ID }}" }
+        run: |
+          for a in P8:APPLE_KEY_P8 KID:APPLE_KEY_ID ISS:APPLE_ISSUER_ID; do v=$(printenv "${a%%:*}" || true); [ -n "$v" ] && echo "${a#*:} tanımlı" || { echo "::error::${a#*:} tanımlı değil"; e=1; }; done; [ -z "${e:-}" ]
+          sh mobile/ios-yukle.sh --sina
+  deneme:
+    if: inputs.deneme || (github.ref == 'refs/heads/ios-deneme' && !inputs.anahtar && !contains(github.event.head_commit.message, '[anahtar]') && !contains(github.event.head_commit.message, '[yalniz]'))
+    runs-on: ${{ matrix.makine || 'macos-15' }}   # macos-latest'te, bazı saatlerde macos-15'te de boş makine bulunamıyor (25 Aralık 2026); 'makine' ile başka tür seçilir
+    timeout-minutes: 45
+    strategy:   # her cihaz ayrı Mac'te gezilir: beş sanal cihaz aynı makinede sırayla açılınca makine bellek yetersizliğinden düşüyordu (25 Aralık 2026)
+      fail-fast: false
+      matrix:
+        include:
+          - { cihaz: 'iPhone 17 Pro', ad: 'magaza', is: 'magaza' }       # App Store satın alması (Apple'ın deneme mağazası)
+          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma', is: 'dokunma' }     # gerçek parmak hareketiyle oyun
+          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-26', is: 'dokunma', makine: 'macos-26' }
+          - { cihaz: 'iPhone 17 Pro Max', ad: 'iphone-17-pro-max', is: 'gezi' }
+          - { cihaz: 'iPhone 16e', ad: 'iphone-16e', is: 'gezi' }
+          - { cihaz: 'iPad Pro 13-inch (M5)', ad: 'ipad-pro-13', is: 'gezi' }
+          - { cihaz: 'iPad mini (A17 Pro)', ad: 'ipad-mini', is: 'gezi' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Xcode 26
+        run: ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; xcodebuild -version ; xcrun simctl list runtimes | grep iOS
+      - name: Deneme paketi (oyun yerel sunucuya bağlanır; mağaza paketine girmez)
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund && sh optional-plugins.sh
+          python3 -c "import json;p='app-config.json';c=json.load(open(p,encoding='utf-8'));c['server']='http://localhost:8787';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False)"
+          sh prepare-www.sh
+          cp ios-test/kanal.js www/kanal.js
+          python3 -c "p='www/index.html';s=open(p,encoding='utf-8').read();s=s.replace('<script','<script src=\"kanal.js\"></script><script',1);open(p,'w',encoding='utf-8').write(s)"
+          npx cap add ios --packagemanager CocoaPods
+          YAPI_NO=${{ github.run_number }} sh patch-native.sh ios
+          ruby ios-proje.rb test
+          plutil -replace NSAppTransportSecurity -json '{"NSAllowsArbitraryLoads":true}' ios/App/App/Info.plist
+          npx @capacitor/assets generate --ios --iconBackgroundColor '#0f1430' --iconBackgroundColorDark '#0f1430' --splashBackgroundColor '#0f1430' --splashBackgroundColorDark '#0f1430'
+          npx cap sync ios
+      - name: Derle (sanal cihaz)
+        working-directory: mobile/ios/App
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          set -o pipefail; xcodebuild build-for-testing -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/derleme.log" | grep -E 'error:|warning: .*Dongu|DonguStorePlugin.swift:[0-9]+|DonguEkran|BUILD|TEST BUILD' | tail -60
+      - name: App Store satın alması (Apple'ın deneme mağazası)
+        id: magaza
+        if: matrix.is == 'magaza'
+        continue-on-error: true
+        working-directory: mobile/ios/App
+        run: |
+          set -o pipefail; xcodebuild test-without-building -only-testing:DonguTests -parallel-testing-enabled NO -workspace App.xcworkspace -scheme App -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/magaza-testi.log" | grep -E 'Test Case|error:|DENEME|Executed|TEST ' | tail -80
+      - name: Yerel oyun sunucusu
+        if: matrix.is != 'magaza'
+        run: |
+          mkdir -p "$RUNNER_TEMP/srv" && cp *.js package.json *.zip "$RUNNER_TEMP/srv/" && (cd "$RUNNER_TEMP/srv" && npm install --omit=dev --no-audit --no-fund 2>&1 | tail -2)
+          (cd "$RUNNER_TEMP/srv" && PORT=8787 ADMIN_KEY=deneme IAP_SANDBOX_OK=1 nohup node server.js 2>&1 | while IFS= read -r x; do echo "$(date +%H:%M:%S) $x"; done > "$GITHUB_WORKSPACE/out/sunucu.log" &)
+          for i in $(seq 1 60); do curl -sf http://localhost:8787/durum >/dev/null && break; sleep 2; done; curl -s http://localhost:8787/durum | head -c 200; echo
+      - name: Sanal cihazda gezinti
+        id: gezi
+        if: matrix.is == 'gezi'
+        continue-on-error: true
+        timeout-minutes: 28
+        run: |
+          set -o pipefail
+          node mobile/ios-test/surucu.js "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" out "${{ matrix.cihaz }}" 2>&1 | tee out/gezinti.log
+      - name: Parmakla oyun (dokunma, sürükleme, klavye)
+        id: dokunma
+        if: matrix.is == 'dokunma'
+        continue-on-error: true
+        timeout-minutes: 28
+        run: |
+          set -o pipefail
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          (nohup node mobile/ios-test/kopru.js out/dokunma > out/kopru.log 2>&1 &); sleep 2
+          cd mobile/ios/App && xcodebuild test-without-building -only-testing:DonguDokunma -parallel-testing-enabled NO -workspace App.xcworkspace -scheme App -configuration Debug -destination 'platform=iOS Simulator,name=${{ matrix.cihaz }}' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/dokunma.log" | grep -E 'PASS dokunma|FAIL dokunma|Test Case|error:|Executed|TEST ' | tail -80
+      - name: Çökme kayıtları
+        if: always()
+        run: |
+          mkdir -p out/cokme && cp -R ~/Library/Logs/DiagnosticReports/* out/cokme/ 2>/dev/null || true; ls -la out/cokme | tail -20
+          for f in $(ls out/cokme/*.ips 2>/dev/null | head -6); do echo "--- $f"; head -c 1500 "$f"; echo; done
+      - name: Görüntüleri küçült ve ios-deneme sayfasına koy
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p kucuk && find out -name '*.png' | while read -r f; do o="kucuk/$(basename "$(dirname "$f")")__$(basename "$f" .png).jpg"; sips -s format jpeg -s formatOptions 82 "$f" --out "$o" >/dev/null 2>&1 || true; done
+          cp out/*.log out/*.txt kucuk/ 2>/dev/null || true; cp out/cokme/*.ips kucuk/ 2>/dev/null || true; (cd kucuk && zip -q -r "../ios-deneme-${{ matrix.ad }}.zip" .); ls -la ios-deneme-*.zip
+          gh release view ios-deneme >/dev/null 2>&1 || gh release create ios-deneme --prerelease --target "${{ github.sha }}" --title "iPhone denemesi (geçici)" --notes "Sanal iPhone ve iPad denemesinin ekran görüntüleri. Geçicidir; iş bitince silinir." || true
+          for i in 1 2 3; do gh release upload ios-deneme "ios-deneme-${{ matrix.ad }}.zip" --clobber && break; sleep 6; done
+      - name: Denemenin sonucu
+        if: always()
+        run: |
+          [ -f out/magaza-testi.log ] && grep -E 'Test Case.*(passed|failed)|Executed' out/magaza-testi.log | tail -20; grep -E '^FAIL|^SONUÇ' out/gezinti.log 2>/dev/null || true; grep -E '(PASS|FAIL) dokunma' out/kopru.log 2>/dev/null || true
+          [ "${{ steps.magaza.outcome }}" != failure ] && [ "${{ steps.gezi.outcome }}" != failure ] && [ "${{ steps.dokunma.outcome }}" != failure ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "ios-deneme-${{ github.run_number }}-${{ matrix.ad }}", path: out/, retention-days: 14 }
+  magaza:
+    if: (github.ref == 'refs/heads/main' && !inputs.anahtar) || (github.ref == 'refs/heads/ios-deneme' && contains(github.event.head_commit.message, '[arsiv]'))
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
-        with: { node-version: '22' }   # v10.19: Capacitor 8 komut satırı Node 22 ister
-      - name: Bağımlılıklar
-        working-directory: mobile
-        run: npm install --no-audit --no-fund && sh optional-plugins.sh   # v10.20: reklam eklentisi yalnız app-config.json "ads": true iken
-      - name: Web paketi (www)
-        working-directory: mobile
-        run: sh prepare-www.sh
-      - name: iOS projesi
-        working-directory: mobile
-        run: npx cap add ios --packagemanager CocoaPods && sh patch-native.sh ios   # v10.19: Capacitor 8'de varsayılan SPM; reklam ve satın alma eklentileri CocoaPods ile kurulur
-      - name: Simgeler ve açılış ekranı
-        working-directory: mobile
-        run: npx @capacitor/assets generate --ios --iconBackgroundColor '#0f1430' --iconBackgroundColorDark '#0f1430' --splashBackgroundColor '#0f1430' --splashBackgroundColorDark '#0f1430'
-      - name: Eşitle
-        working-directory: mobile
-        run: npx cap sync ios
-      - name: Derle (simülatör, imzasız — proje doğrulaması; derleme hatası iş akışını da kırar)
-        working-directory: mobile/ios/App
-        run: set -o pipefail; xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -40
-      - name: Bilgi
+        with: { node-version: '22' }
+      - name: Apple anahtarları tanımlı mı, geçerli mi (derlemeden önce)
+        id: anahtar
+        env: { P8: "${{ secrets.APPLE_KEY_P8 }}", KID: "${{ secrets.APPLE_KEY_ID }}", ISS: "${{ secrets.APPLE_ISSUER_ID }}", TEAM: "${{ secrets.APPLE_TEAM_ID }}" }
         run: |
-          echo "iOS projesi derlendi (simülatör). Mağaza paketi için: Apple Developer hesabı → sertifika + profil → GitHub Secrets → archive adımı."
-          plutil -p mobile/ios/App/App/Info.plist | grep -E 'CFBundle(ShortVersion|Version|Identifier|DisplayName)|Orientation|StatusBar|GADApplicationIdentifier' || true
+          eksik=""; [ -n "$P8" ] || eksik="$eksik APPLE_KEY_P8"; [ -n "$KID" ] || eksik="$eksik APPLE_KEY_ID"; [ -n "$ISS" ] || eksik="$eksik APPLE_ISSUER_ID"
+          if [ -n "$eksik" ]; then echo "var=hayir" >> "$GITHUB_OUTPUT"; echo "::notice::App Store'a yükleme atlandı. Eksik gizli ayar:$eksik"; exit 0; fi
+          sh mobile/ios-yukle.sh --sina
+          echo "var=evet" >> "$GITHUB_OUTPUT"
+      - name: Xcode 26 (App Store en az iOS 26 SDK ister)
+        run: ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; xcodebuild -version
+      - name: iPhone projesi (mobile/README.md)
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund && sh optional-plugins.sh
+          sh prepare-www.sh
+          npx cap add ios --packagemanager CocoaPods
+          YAPI_NO=${{ github.run_number }} sh patch-native.sh ios
+          npx @capacitor/assets generate --ios --iconBackgroundColor '#0f1430' --iconBackgroundColorDark '#0f1430' --splashBackgroundColor '#0f1430' --splashBackgroundColorDark '#0f1430'
+          npx cap sync ios
+      - name: Arşivle (imzasız; imza yükleme adımında Apple'ın sakladığı sertifikayla atılır)
+        working-directory: mobile/ios/App
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          set -o pipefail; xcodebuild archive -workspace App.xcworkspace -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Dongu.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" 2>&1 | tee "$GITHUB_WORKSPACE/out/arsiv.log" | grep -E 'error:|DonguStorePlugin.swift:[0-9]+|DonguEkran|ARCHIVE' | tail -40
+      - name: Paketi denetle (imzalanmadan ve yüklenmeden önce)
+        run: |
+          python3 -I mobile/ios-paket-bilgisi.py "$RUNNER_TEMP/Dongu.xcarchive" --beklenen-surum "$(cat mobile/version.txt)" | tee out/ios-paket-bilgisi.txt
+          exit "${PIPESTATUS[0]}"
+      - name: İmzala ve App Store Connect'e yükle
+        if: steps.anahtar.outputs.var == 'evet'
+        env: { P8: "${{ secrets.APPLE_KEY_P8 }}", KID: "${{ secrets.APPLE_KEY_ID }}", ISS: "${{ secrets.APPLE_ISSUER_ID }}", TEAM: "${{ secrets.APPLE_TEAM_ID }}" }
+        run: |
+          sh mobile/ios-yukle.sh "$RUNNER_TEMP/Dongu.xcarchive" out/yukleme.log
       - name: Derleme bilgisi (ios-latest sürüm sayfası)
+        if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          mkdir -p out
-          { echo "sürüm $(cat mobile/version.txt) kod $(cat mobile/versioncode.txt) commit ${{ github.sha }} derleme #${{ github.run_number }}"; echo "--- Info.plist ---"; plutil -p mobile/ios/App/App/Info.plist; echo "--- eklentiler (kurulan sürümler) ---"; (cd mobile && npm ls --depth=0 2>/dev/null | grep -E '@capacitor|@revenuecat'); echo "--- Podfile.lock (Capacitor / RevenueCat / Google reklam) ---"; grep -E 'Capacitor|RevenueCat|Purchases|Google-Mobile-Ads-SDK|GoogleUserMessagingPlatform|Admob' mobile/ios/App/Podfile.lock | head -40; echo "--- v10.19: reklam kimliği ve ağ listesi ---"; /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' mobile/ios/App/App/Info.plist; echo "reklam agi kimligi sayisi: $(/usr/libexec/PlistBuddy -c 'Print :SKAdNetworkItems' mobile/ios/App/App/Info.plist | grep -c 'Identifier')"; echo "--- uygulama simgesi (alfa olmamalı) ---"; for f in mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png; do echo "$(basename "$f"): $(sips -g hasAlpha -g pixelWidth "$f" | tail -2 | tr -s ' \n' ' ')"; done; echo "--- en düşük iOS sürümü ---"; grep -m1 'platform :ios' mobile/ios/App/Podfile; grep -m2 'IPHONEOS_DEPLOYMENT_TARGET' mobile/ios/App/App.xcodeproj/project.pbxproj; echo "--- derleme çıktısı ---"; ls -la mobile/ios/App/build 2>/dev/null || true; find ~/Library/Developer/Xcode/DerivedData -name 'App.app' -maxdepth 6 2>/dev/null | head -3; } > out/ios-build-info.txt 2>&1 || true
-          grep -v -i -E 'skadnetwork|^ +[0-9]+ => \{$|^ +\}$' out/ios-build-info.txt | head -260   # reklam ağı listesi (50 satır) günlüğü doldurmasın
-          if [ "${{ github.ref }}" = "refs/heads/main" ]; then   # v10.19: deneme dallarındaki derleme sürüm sayfasını değiştirmez
-            gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --prerelease --title "iOS derlemesi (son)" --notes "iOS projesi simülatör için derlendi (imzasız). Mağaza paketi için Apple hesabı + imza sırları gerekir."
-            gh release upload ios-latest out/ios-build-info.txt --clobber
-          fi
+          { echo "sürüm $(cat mobile/version.txt) · commit ${{ github.sha }} · derleme #${{ github.run_number }} · App Store'a yükleme: ${{ steps.anahtar.outputs.var }}"; cat out/ios-paket-bilgisi.txt; } > out/ios-build-info.txt
+          gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --prerelease --title "iOS derlemesi (son)" --notes "iPhone / iPad paketinin denetim özeti. Paketin kendisi App Store Connect'e yüklenir; buradan kurulmaz."
+          gh release upload ios-latest out/ios-build-info.txt --clobber
       - uses: actions/upload-artifact@v4
         if: always()
-        with:
-          name: "ios-${{ github.run_number }}"
-          path: "out/"
-          retention-days: 30
+        with: { name: "ios-${{ github.run_number }}", path: out/, retention-days: 30 }
