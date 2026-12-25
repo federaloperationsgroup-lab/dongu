@@ -9,11 +9,11 @@
 <title>Döngü — Americano Okey</title>
 <style>/* v10.05 (K142): yazı tipleri uygulamaya gömülü (fontsource, SIL OFL) — Google Fonts bağımlılığı yok, çevrim dışı aynı görünüm */
 @font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/fredoka-latin-ext-500-normal.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/fredoka-latin-500-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 500; font-display: swap; src: url(assets/fonts/fredoka-latin-tr-500.woff2) format('woff2'); unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+015E-015F, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 600; font-display: swap; src: url(assets/fonts/fredoka-latin-ext-600-normal.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 600; font-display: swap; src: url(assets/fonts/fredoka-latin-600-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 600; font-display: swap; src: url(assets/fonts/fredoka-latin-tr-600.woff2) format('woff2'); unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+015E-015F, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 700; font-display: swap; src: url(assets/fonts/fredoka-latin-ext-700-normal.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
-@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 700; font-display: swap; src: url(assets/fonts/fredoka-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Fredoka'; font-style: normal; font-weight: 700; font-display: swap; src: url(assets/fonts/fredoka-latin-tr-700.woff2) format('woff2'); unicode-range: U+0000-00FF, U+011E-011F, U+0130-0131, U+015E-015F, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Nunito'; font-style: normal; font-weight: 600; font-display: swap; src: url(assets/fonts/nunito-latin-ext-600-normal.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Nunito'; font-style: normal; font-weight: 600; font-display: swap; src: url(assets/fonts/nunito-latin-600-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Nunito'; font-style: normal; font-weight: 700; font-display: swap; src: url(assets/fonts/nunito-latin-ext-700-normal.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
@@ -38,7 +38,9 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
+html, body { height: 100%; } html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* v10.28: iPhone yatayda geniş metin bloklarını kendiliğinden büyütüyordu (sanal iPhone'da görüldü: pencere metinleri taşıyor, 'Kabul et ve devam' düğmesi kesiliyordu) */
+/* v10.28: mağaza uygulamasında yazılar uzun basınca seçilmez, resimlerde menü açılmaz; yazı alanları ve kopyalanacak kodlar seçilebilir */
+html.native { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } html.native input, html.native textarea, html.native code, html.native .reccode { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 body { margin: 0; background: #0f1430; color: var(--fg); font-family: var(--body); font-size: 14px; overflow: hidden; touch-action: manipulation; }
 button { font-family: var(--display); font-weight: 600; border: 0; border-radius: 14px; padding: 10px 16px; background: var(--glass-2); color: var(--fg); font-size: 15px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; justify-content: center; letter-spacing: .02em; box-shadow: 0 3px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18); transition: transform .1s, box-shadow .1s, opacity .2s, filter .2s; }
 button svg { width: 18px; height: 18px; flex: none; }
@@ -57,6 +59,19 @@ input[type=text]:focus { outline: none; border-color: var(--gold); }
 /* ---- sahne ---- */
 #app { position: fixed; inset: 0; overflow: hidden; }
 #stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; transform-origin: 0 0; background: #1a1f45; overflow: hidden; }
+/* v10.28: ekran 16:9 değilse (uzun telefonda iki yan, iPad'de üst ve alt) sahnenin dışında kalan yer, ekrandaki zeminin küçük ve bulanık resmiyle dolar; eskiden düz lacivertti. Yalnız görüntü: yerleşimi ve dokunmayı etkilemez */
+#fon { position: absolute; inset: 0; background: #0f1430 center / cover no-repeat; background-image: var(--fon, none); pointer-events: none; overflow: hidden; }
+/* v10.28: iPad'de (üst ve alt) ve 16:9'dan geniş bilgisayar penceresinde (iki yan) zeminin kendisi aynalanarak sürer, dışa doğru kararır: sahnenin kenarı çizgi gibi görünmez. Telefonda aynı işi .bgx ve .yn yapar */
+#fon i { display: none; }
+html:not(.phone):not(.koyu) #fon i { display: block; position: absolute; left: var(--stx, 0); top: var(--sty, 0); width: calc(1600px * var(--sc, 1)); height: calc(900px * var(--sc, 1)); background: var(--zemin, none) center / 100% 100% no-repeat; }
+#fon .fu { transform: translateY(calc(-100% + 1px)) scaleY(-1); } #fon .fa { transform: translateY(calc(100% - 1px)) scaleY(-1); } #fon .fl { transform: translateX(calc(-100% + 1px)) scaleX(-1); } #fon .fr { transform: translateX(calc(100% - 1px)) scaleX(-1); }
+html.focus:not(.scr) #fon i { filter: brightness(.72) saturate(.8); }
+#fon i::after { content: ''; position: absolute; inset: 0; } #fon .fu::after { background: linear-gradient(180deg, rgba(6,8,30,0) 0, rgba(6,8,30,.55) 5%, rgba(6,8,30,.92) 16%); } #fon .fa::after { background: linear-gradient(0deg, rgba(6,8,30,0) 0, rgba(6,8,30,.72) 20%); } /* aynadaki saat, sandalye gibi ters nesneler seçilmesin */
+#fon .fl::after { background: linear-gradient(90deg, rgba(6,8,30,0) 0, rgba(6,8,30,.85) 24%); } #fon .fr::after { background: linear-gradient(270deg, rgba(6,8,30,0) 0, rgba(6,8,30,.85) 24%); }
+html:not(.phone):not(.koyu) #fon i, #fon::after { transition: opacity .3s ease; } html.gecis #fon { background: #06081a; } html.gecis #fon i, html.gecis #fon::after { opacity: 0 !important; } /* giriş geçişinde yanlar da kararır */
+html:not(.phone):not(.koyu) #fon::after { content: ''; position: absolute; inset: 0; background: radial-gradient(calc(1131px * var(--sc, 1)) calc(700px * var(--sc, 1)) at calc(var(--stx, 0px) + 800px * var(--sc, 1)) calc(var(--sty, 0px) + 495px * var(--sc, 1)), rgba(6,8,30,0) 40%, rgba(6,8,30,.35) 100%, rgba(6,8,30,.86) 150%); }
+html.focus:not(.phone):not(.koyu):not(.scr) #fon::after { background: radial-gradient(calc(1131px * var(--sc, 1)) calc(700px * var(--sc, 1)) at calc(var(--stx, 0px) + 800px * var(--sc, 1)) calc(var(--sty, 0px) + 495px * var(--sc, 1)), rgba(6,8,30,0) 32%, rgba(6,8,30,.55) 100%, rgba(6,8,30,.9) 150%); }
+html.koyu #fon { background: #0b0e22; }
 #bg { position: absolute; inset: 0; background: var(--theme-bg, url(assets/arkaplan-koy.webp)) center / cover no-repeat; }
 #bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 40%, rgba(10,12,40,.35)); }
 /* v9.89 (K113) masa odağı: oyun ekranında arka plan ve dekor kısılır, masa/ıstaka/taşlar öne çıkar (lobi etkilenmez: .focus yalnız #bg'ye uygulanır) */
@@ -66,6 +81,7 @@ html.focus #bg { filter: brightness(.72) saturate(.8); } html.focus #bg::after {
 html.reduce #rackWrap.myturn { animation: none; }
 html.phone #statusRow { font-size: 28px; width: 600px; color: var(--snow); } html.phone #statusRow .turnmsg { font-size: 34px; } html.phone #taskBtn { font-size: 28px; max-width: 560px; } html.phone #infobar .hand { font-size: 28px; } html.phone #infobar .hand small { font-size: 14px; } /* v10.06 (K146): telefonda bir kademe daha büyük (sahne ölçeği ≈0,37–0,45: 28 px ≈ 10–12 CSS px) */ /* v9.89 (K113): telefonda görev, durum ve sıra yazıları okunur boyda (sahne ölçeği ~0,5) */
 html.phone .toast { font-size: 17px; line-height: 1.3; padding: 12px 18px; } .toast.warn { border-color: rgba(255,255,255,.8); box-shadow: 0 6px 20px rgba(0,0,0,.6); } /* hamle sonucu / hata bildirimi telefonda okunur */
+html.phone .toast.uzun { font-size: 14.5px; line-height: 1.32; padding: 9px 16px; } html.phone .toast.uzun, html.scr .toast.uzun { width: max-content; max-width: min(78%, 620px); pointer-events: auto; cursor: pointer; } html.scr .toast.uzun { bottom: auto; top: calc(8px + var(--sat, 0px)); } /* v10.28: uzun bilgi yazısı pencerenin ortasını kapatmaz; dokununca kapanır */
 .pos { position: absolute; }
 .deco { position: absolute; pointer-events: none; filter: drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
 #logo { pointer-events: none; left: 30px; top: 14px; width: 250px; height: 92px; background: url(assets/logo.webp) center / contain no-repeat; font-size: 0; color: transparent; filter: drop-shadow(0 6px 8px rgba(0,0,0,.5)); }
@@ -204,11 +220,25 @@ html.phone #hostChip { height: 34px; font-size: 15px; } html.phone #hostChip .vn
 #table { left: var(--table-x, 250px); top: 150px; width: var(--table-w, 1100px); height: 700px; background: var(--theme-table, url(assets/masa.webp)) center / contain no-repeat; filter: drop-shadow(0 18px 20px rgba(0,0,0,.5)); }
 /* v9.77 telefon masası (K86): ekran 16:9'dan genişse yan bantlar kullanılır; masa ve per alanı yalnız yatayda genişler (kx, applyTheme),
    deste/gösterge ortada, dört bölge ve ıstaka aynı; yan rakipler küçülüp dışa kayar, arka plan yan bantlara aynalanarak uzar. Masaüstü değişmez. */
-html.phone:not(.scr) #stage { overflow: visible; } /* menü ekranları (#screen) açıkken yan bantlar görünmez: eski düzen */
+html.phone:not(.scr) #stage { overflow: visible; } /* menü ekranları (#screen) açıkken masanın yan bantları görünmez */
 html.phone #table { background-size: 100% 100%; }
 .bgx { display: none; }
 html.phone:not(.scr) .bgx { display: block; position: absolute; top: 0; width: 1600px; height: 900px; background: var(--theme-bg, url(assets/arkaplan-koy.webp)) center / cover no-repeat; transform: scaleX(-1); pointer-events: none; }
-html.phone:not(.scr) .bgx::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10,12,40,.38), rgba(10,12,40,.62)); }
+/* v10.28: yan bantlarda sahneyle aynı karartma. Eskiden sahnenin iki kenarında dikey bir renk çizgisi görünüyordu (sahne odakta kısılıyor, bantlar ayrı karartılıyordu). Karartma artık tek parça: aynı elips (1131×700, merkez 800,495) bantlara ve alt payın altına uzar.
+   iPhone'un alt çizgi payında da zemin aynalanarak sürer (düz bant görünmez) */
+html.phone.focus:not(.scr) .bgx { filter: brightness(.72) saturate(.8); }
+html.phone:not(.scr) #bg::after { left: -1600px; right: -1600px; bottom: -300px; background: radial-gradient(1131px 700px at 2400px 495px, rgba(0,0,0,0) 40%, rgba(10,12,40,.35)); }
+html.phone.focus:not(.scr) #bg::after { background: radial-gradient(1131px 700px at 2400px 495px, rgba(0,0,0,0) 32%, rgba(6,8,30,.55)); }
+html.phone:not(.scr) #bg::before, html.phone:not(.scr) .bgx::before { content: ''; position: absolute; left: 0; top: 100%; width: 100%; height: 100%; background: inherit; transform: scaleY(-1); }
+html.phone:not(.scr) #tableVeil { inset: 0 -1600px -300px; }
+/* v10.28: menü ekranları da telefonda kenardan kenara: giriş, lobi ve masa seçiminin zemini iki yana ve alt paya aynalanarak uzar (.yn, screen() ekler). Zemini olmayan koyu ekranlarda yanlar aynı renktir. iPad ve bilgisayarda değişmez */
+.yn { display: none; }
+html.phone.scr #stage { overflow: visible; }
+html.phone.scr #screen { overflow: visible; box-shadow: 0 0 0 1700px #0f1430; } html.phone.scr #screen.dark { box-shadow: 0 0 0 1700px #0b0e22; }
+html.phone.scr .yn { display: block; position: absolute; top: 0; width: 1600px; height: 900px; background: center / 100% 100% no-repeat; transform: scaleX(-1); pointer-events: none; }
+html.phone.scr .yn.l { left: -1600px; } html.phone.scr .yn.r { left: 1600px; } html.phone.scr .yn.a { left: 0; top: 900px; transform: scaleY(-1); }
+html.phone.scr .yn.l::after, html.phone.scr .yn.r::after { content: ''; position: absolute; left: 0; top: 100%; width: 100%; height: 100%; background: inherit; transform: scaleY(-1); }
+html.phone .trans { box-shadow: 0 0 0 1700px #06081a; }
 #bgL { left: -1600px; } #bgR { left: 1600px; }
 /* masa üstü nesneler */
 /* Orta grup: kapalı deste + kalan sayı + gösterge, masanın üst-orta bandında yan yana (açık per alanının hemen üstü; perlerle çakışmaz) */
@@ -316,7 +346,7 @@ html.phone #rackTop { top: 144px; } /* v9.77 (K86): telefonda per alanı 240'tan
 .prof .pav { position: relative; }
 .prof .pav .lvb.big { position: absolute; right: 6px; bottom: 6px; min-width: 44px; height: 44px; font-size: 22px; border-width: 3px; }
 html.phone .chara .nm .lvb { min-width: 26px; height: 26px; font-size: 13px; border-width: 2px; left: -20px; } html.phone #chRight .nm .lvb { left: auto; right: -20px; }
-html.phone .chara .nm { font-size: 25px; } html.phone .chara .pts { font-size: 19px; } html.phone .orack .cnt { font-size: 24px; } html.phone #rackTop .cnt { font-size: 22px; } html.phone #meState { font-size: 20px; top: 848px; } html.phone #meTotal { font-size: 20px; top: 874px; } html.phone #meTotal b { font-size: 26px; }
+html.phone .chara .nm { font-size: 25px; } html.phone .chara .pts { font-size: 19px; } html.phone .orack .cnt { font-size: 24px; } html.phone #rackTop .cnt { font-size: 22px; } html.phone #meTag { top: 806px; } html.phone #meState { font-size: 20px; top: 848px; } html.phone #meTotal { font-size: 20px; top: 874px; } html.phone #meTotal b { font-size: 26px; }
 html.phone #turnBadge { font-size: 30px; padding: 10px 26px; } html.phone #ind .lbl { font-size: 13px; } html.phone #deck .count { font-size: 18px; } html.phone #ledgerBtn, html.phone #skinBtn { font-size: 17px; } html.phone #btnSort { font-size: 18px; }
 html.phone #prepBar { top: 236px; max-width: 760px; padding: 10px 16px; } html.phone #prepBar .ttl { font-size: 28px; } html.phone #prepBar button { height: 58px; font-size: 23px; padding: 0 18px; } html.phone #prepBar .sub { font-size: 19px; max-width: 460px; line-height: 1.25; } /* v10.06 (K146): hazırlık sayacı ve 'Oyuna geç' telefonda okunur */
 /* v9.86: kilitli mekân penceresi (nasıl açarım · ne kadar kaldı · ne kazanırım) */
@@ -396,7 +426,7 @@ html.phone .bubble { font-size: 26px; padding: 8px 16px; border-radius: 16px; }
 #meAv { left: 60px; top: 620px; width: 190px; height: 190px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 30%, #3b4c86, #1b2250); border: 6px solid var(--gold); box-shadow: 0 10px 26px rgba(0,0,0,.55), inset 0 0 0 3px rgba(255,255,255,.15); z-index: 3; }
 #meAv .av { width: 100%; height: 100%; object-fit: cover; transform: scale(1.7) translateY(22%); transform-origin: 50% 50%; }
 #meAv.turn { box-shadow: 0 0 0 6px rgba(143,214,255,.5), 0 0 30px rgba(143,214,255,.9), 0 10px 26px rgba(0,0,0,.55); }
-#meTag { pointer-events: none; left: 155px; top: 818px; transform: translateX(-50%); font-family: var(--display); font-weight: 600; font-size: 20px; color: var(--snow); background: none; border: 0 solid transparent; border-image: url(assets/isim-etiketi.webp) 0 120 fill / 0 30px stretch; padding: 6px 26px; border-radius: 0; white-space: nowrap; z-index: 3; }
+#meTag { pointer-events: none; left: 155px; top: 811px; transform: translateX(-50%); font-family: var(--display); font-weight: 600; font-size: 20px; color: var(--snow); background: none; border: 0 solid transparent; border-image: url(assets/isim-etiketi.webp) 0 120 fill / 0 30px stretch; padding: 6px 26px; border-radius: 0; white-space: nowrap; z-index: 3; }
 #turnBadge { left: 155px; top: 578px; transform: translateX(-50%); background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: #3a2308; font-family: var(--display); font-weight: 700; font-size: 20px; padding: 8px 20px; border-radius: 999px; opacity: 0; transition: opacity .2s; z-index: 3; box-shadow: 0 6px 14px rgba(0,0,0,.4); white-space: nowrap; }
 #turnBadge.on { opacity: 1; animation: pop .4s ease; }
 #turnBadge.urgent { background: linear-gradient(180deg, #ff9a7a, #e0533b); color: #fff; animation: urgent .6s ease-in-out infinite alternate; }
@@ -640,6 +670,8 @@ html.phone .vhud.top #vReport { min-width: 76px; } .card.dmwin { max-width: 640p
 .dmfoot { display: flex; gap: 8px; align-items: flex-end; } .dmfoot textarea { flex: 1 1 auto; min-width: 0; resize: none; font-family: var(--body); font-size: 16px; line-height: 1.3; padding: 10px 12px; border-radius: 14px; border: 2px solid rgba(143,198,255,.35); background: rgba(255,255,255,.08); color: var(--fg); min-height: 44px; max-height: 96px; } .dmfoot textarea:focus { outline: none; border-color: var(--gold); } .dmfoot textarea:disabled { opacity: .5; }
 .dmwhy { margin: 0; text-align: center; color: #ffd0c8; } .note.center { text-align: center; }
 #overlay.kb { align-items: flex-end; padding: 6px; } #overlay.kb .card.dmwin { height: 100%; max-height: 100%; }
+/* v10.28: yatay iPhone'da klavye açıkken ~125 px kalır: baş satır gizlenir, son mesajlar + yazı kutusu + Gönder sığar */
+#overlay.kb.dar { padding: 3px 6px; } #overlay.kb.dar .card.dmwin { --frw: 30px; } #overlay.kb.dar .dmwin > .cin { margin: 9px 12px 10px; padding: 2px 8px; gap: 6px; overflow: hidden; } #overlay.kb.dar .dmhead, #overlay.kb.dar .dmwhy, #overlay.kb.dar .xfix { display: none; } #overlay.kb.dar .dmbody { min-height: 0; padding: 0 2px; } #overlay.kb.dar .dmrow .bub { padding: 5px 12px; } #overlay.kb.dar .dmrow .bub .meta { display: none; } #overlay.kb.dar .dmfoot textarea { min-height: 42px; max-height: 42px; padding: 8px 12px; } #overlay.kb.dar .dmfoot button { min-height: 42px; padding-top: 0; padding-bottom: 0; }
 .pfsocbox { display: flex; flex-direction: column; gap: 6px; } .pfsocbox .row { justify-content: flex-start; align-items: center; } .pfsocbox .ok { color: #8ff0b0; font-weight: 700; } .pfsocbox .pfmenu { padding-left: 4px; }
 html.phone .srow .sinfo b { font-size: 18px; } html.phone .srow .sinfo .note { font-size: 14px; } html.phone .socwin button.mini, html.phone .dmwin button.mini, html.phone .pfsocbox button.mini { height: 40px; min-height: 40px; font-size: 15px; } html.phone .dmrow .bub .txt { font-size: 17px; } html.phone .dmrow .bub .meta { font-size: 13px; } html.phone .soctabs .stab { height: 42px; font-size: 16px; }
 /* v9.78 arayüz bütünlüğü: bütün pencereler lobideki pencere dilinde — altın kıvrımlı çerçeve (pencere-cerceve, lobi penceresinden türetildi),
@@ -1014,7 +1046,7 @@ html.phone #coach .btns #coachNext[hidden] { display: none; }
 @keyframes turnPop { from { transform: translateX(-50%) scale(.7); opacity: 0; } 60% { transform: translateX(-50%) scale(1.06); opacity: 1; } to { transform: translateX(-50%) scale(1); } }
 .callout { position: fixed; z-index: 41; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; transform-origin: 50% 50%; } .callout .t { filter: drop-shadow(0 0 14px rgba(255,224,138,.95)) drop-shadow(0 10px 12px rgba(0,0,0,.5)); }
 .callout .who { font-style: normal; font-family: var(--display); font-weight: 700; color: var(--gold-2); background: rgba(6,8,24,.78); padding: 2px 12px; border-radius: 999px; white-space: nowrap; text-shadow: 0 1px 3px #000; border: 1px solid rgba(255,224,138,.5); } /* v10.06 (K146): atılan taş çağrısı */
-.toast.hint { background: var(--info); color: #fff; bottom: auto; top: 54%; font-weight: 500; }
+.toast.hint { background: var(--info); color: #fff; bottom: auto; top: 54%; font-weight: 500; } html.phone .toast.hint { top: auto; bottom: 34.5%; } /* v10.28: iki satırlık ipucu telefonda ıstakanın üst sırasını kapatmaz (yukarı doğru büyür) */
 .confetti { position: fixed; top: -10px; width: 6px; height: 10px; border-radius: 1px; z-index: 35; pointer-events: none; animation: fall linear forwards; }
 @keyframes fall { to { transform: translateY(110vh) rotate(540deg); opacity: .7; } }
 .shake { animation: shake .35s ease; }
@@ -1154,7 +1186,7 @@ html.reduce .deco.anim-spin, html.reduce .deco.anim-walk, html.reduce .deco.anim
 #screen { position: absolute; inset: 0; z-index: 45; overflow: hidden; font-family: var(--display); background: #0f1430; } /* görseller yavaş gelirken altta masa katmanı görünmesin */
 #screen.dark { background: #0b0e22; }
 #screen .bg { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; pointer-events: none; }
-#screen .lobbybg .bg { filter: brightness(.96); }
+#screen .lobbybg .bg, #screen .lobbybg .yn { filter: brightness(.96); }
 .splash { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; animation: splashIn .6s ease-out both; }
 .splash img { width: 420px; height: 420px; object-fit: contain; filter: drop-shadow(0 20px 40px rgba(0,0,0,.6)); }
 .splash small { font-size: 26px; letter-spacing: 6px; color: #d9c48a; text-transform: uppercase; opacity: .85; }
@@ -1195,7 +1227,7 @@ div.win .frame { position: absolute; inset: 0; width: 900px; height: 520px; poin
 div.win .title { position: absolute; left: 245px; top: 66px; width: 410px; text-align: center; font-size: 34px; font-weight: 700; color: #fff; text-shadow: 0 2px 2px rgba(0,0,0,.5); line-height: 44px; white-space: nowrap; }
 div.win .body { position: absolute; left: 80px; top: 168px; width: 740px; height: 276px; font-family: var(--body); font-size: 24px; line-height: 1.36; color: #eef1ff; text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 10px; overflow: hidden; } /* v10.04: çerçevenin iç mavi alanı (y 175–457) içinde kalır; eskiden 250 px yükseklik taşıp üst süsleme üstüne biniyordu */
 div.win .body p { margin: 0; } div.win .body .note { font-size: 20px; color: #ffd978; }
-div.win #wTut { font-size: 30px; padding: 12px 46px; min-height: 70px; } div.win #wPlay { font-size: 22px; padding: 8px 16px; color: #dfe6ff; } html.phone div.win #wTut { font-size: 38px; padding: 14px 60px; min-height: 86px; } html.phone div.win #wPlay { font-size: 30px; } html.phone div.win .body { font-size: 30px; line-height: 1.3; } /* v10.06: karşılama düğmeleri telefonda okunur/dokunulur */
+div.win #wTut { font-size: 30px; padding: 12px 46px; min-height: 70px; } div.win #wPlay { font-size: 22px; padding: 8px 16px; color: #dfe6ff; } html.phone div.win #wTut { font-size: 36px; padding: 10px 58px; min-height: 76px; } html.phone div.win #wPlay { font-size: 28px; padding: 4px 16px; } html.phone div.win .body { font-size: 28px; line-height: 1.24; gap: 6px; top: 180px; height: 264px; } /* v10.28: metnin ilk satırı kurdelenin altında kalmasın (telefonda üst süsleme y 176'ya iner) */ /* v10.06: karşılama düğmeleri telefonda okunur/dokunulur */
 div.win .ok { left: 450px; top: 520px; } div.win .ok img { width: 120px; height: 120px; }
 div.win .oklbl { position: absolute; left: 0; width: 900px; top: 585px; text-align: center; font-size: 26px; font-weight: 700; color: #fff; text-shadow: 0 2px 3px rgba(0,0,0,.6); pointer-events: none; }
 /* lobi */
@@ -1375,6 +1407,7 @@ html.phone .tryon.intro .pv, html.phone .tryon.intro .introPv { width: 110px; he
 
 <div id="netBar">Bağlantı koptu, yeniden bağlanılıyor…</div>
 <div id="app">
+<div id="fon" aria-hidden="true"><i class="fu"></i><i class="fa"></i><i class="fl"></i><i class="fr"></i></div>
 <div id="stage">
   <div id="bgL" class="bgx"></div><div id="bgR" class="bgx"></div>
   <div id="bg"></div>

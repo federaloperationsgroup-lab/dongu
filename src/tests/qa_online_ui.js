@@ -55,6 +55,12 @@ const SCAN = function () {
   await B.evaluate((m) => { const i = document.getElementById('dmText'); i.value = m; i.dispatchEvent(new Event('input')); document.getElementById('dmSend').click(); }, trMsg); await B.waitForTimeout(1500);
   const dmA = await A.evaluate(() => Array.from(document.querySelectorAll('.bub .txt')).map((x) => x.textContent));
   ok(dmA.some((x) => x === trMsg), 'DM: Berk\'in Türkçe mesajı Ayla\'da anında ve çevrilmeden', JSON.stringify(dmA));
+  // v10.28: kaba söz süzgeci — alan telefonda gizlenir, yazan kendi yazdığını görür, sunucudaki metin değişmez, ayardan kapanır
+  const kabaMsg = 'amk taşı neden attın'; await B.evaluate((m) => { const i = document.getElementById('dmText'); i.value = m; i.dispatchEvent(new Event('input')); document.getElementById('dmSend').click(); }, kabaMsg); await B.waitForTimeout(1500);
+  const son = (pg) => pg.evaluate(() => { const b = document.querySelectorAll('.bub .txt'); return b.length ? b[b.length - 1].textContent : ''; }); const kA = await son(A), kB = await son(B);
+  await A.evaluate((id) => { AO.dmClose(); AO.help('settings'); const v = !!document.querySelector('[data-kb="0"]'); document.querySelector('[data-kb="0"]').click(); DonguApp.overlay(null); AO.showDM(id, 'Berk'); return v; }, accB.id); await A.waitForTimeout(900); const kA2 = await son(A);
+  await A.evaluate((id) => { AO.dmClose(); AO.help('settings'); document.querySelector('[data-kb="1"]').click(); DonguApp.overlay(null); AO.showDM(id, 'Berk'); }, accB.id); await A.waitForTimeout(900); const kA3 = await son(A);
+  ok(kA === '••• taşı neden attın' && kB === kabaMsg && kA2 === kabaMsg && kA3 === kA, 'kaba söz süzgeci: alan gizli görür, yazan kendi metnini görür, ayardan kapanıp açılır', JSON.stringify([kA, kB, kA2, kA3]));
   await scan(A, 'dm', true);
   await A.evaluate(() => { try { AO.dmClose(); } catch (e) {} AO.lobby(); }); await B.evaluate(() => { try { AO.dmClose(); } catch (e) {} AO.lobby(); }); await A.waitForTimeout(500);
   // kıraathane (Ayla kurar)

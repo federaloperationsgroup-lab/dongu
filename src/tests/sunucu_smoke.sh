@@ -237,7 +237,7 @@ cat > "$T/kayit-istemci.js" <<'EOF'
 const http = require('http'), WebSocket = require('ws'); const PORT = 18080, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rq = (m, p, b, h) => new Promise((res) => { const d = b ? JSON.stringify(b) : ''; const q = http.request({ host: '127.0.0.1', port: PORT, path: p, method: m, headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(d) }, h || {}) }, (r) => { let t = ''; r.on('data', (x) => (t += x)); r.on('end', () => { let j = null; try { j = JSON.parse(t); } catch (e) {} res({ st: r.statusCode, j }); }); }); q.end(d); });
 const H = (ip, port) => ({ 'X-Forwarded-For': ip, 'X-Baglanti-Port': String(port), 'X-Forwarded-Proto': 'https' });
-(async () => { const c = { v: '2.0', at: Date.now(), adult: true };
+(async () => { const c = { v: '3.0', at: Date.now(), adult: true };
   const a = (await rq('POST', '/api/guest', { name: 'KayitTakmaAd', avatar: { v: 2, name: 'KayitTakmaAd' }, consent: c }, H('203.0.113.7', 51234))).j, b = (await rq('POST', '/api/guest', { name: 'Oteki', avatar: { v: 2 }, consent: c }, H('203.0.113.8', 40000))).j;
   await rq('POST', '/api/me', { id: a.id, token: a.token }, H('203.0.113.7', 51235)); await rq('POST', '/api/me', { id: b.id, token: 'yanlis-anahtar' }, H('198.51.100.66', 1111)); await rq('POST', '/api/lig', { id: b.id, token: 'uydurma' }, H('198.51.100.66', 1112));
   await rq('POST', '/api/social/request', { id: a.id, token: a.token, target: b.id }, H('203.0.113.7', 51236)); await rq('POST', '/api/social/accept', { id: b.id, token: b.token, target: a.id }, H('203.0.113.8', 40001)); const dm = await rq('POST', '/api/dm/send', { id: a.id, token: a.token, to: b.id, body: 'cok-gizli-mesaj-metni' }, H('203.0.113.7', 51237));

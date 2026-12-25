@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Döngü yasal sayfaları (v10.26, 2. sürüm metinler).
+# Döngü yasal sayfaları (v10.28, 3. sürüm metinler: App Store).
 #
 # Taban   : yasal/kaynak/dongu-yasal-metinler-2026-12-23.html — 23 Aralık 2026 taslağı (Kullanım Koşulları, Gizlilik Politikası ve KVKK Aydınlatma Metni,
 #           Veri Silme ve KVKK Başvurusu). Viroblast'ın 1 Aralık 2026 tarihli, avukat onaylı metinlerinden uyarlanmıştı (K237).
@@ -102,7 +102,7 @@ def listeden_tablo(h):
         return '<ol>\n' + ''.join('<li><p>%s</p></li>\n' % re.sub(r'^\d+\. ', '', it) for it in items) + '</ol>'
     return re.sub(r'<ul>\n(?:<li><p>.*?</p></li>\n)+</ul>', num, h, flags=re.S)
 
-AD = r'(Döngü Gizlilik Politikası|Gizlilik Politikası ve KVKK Aydınlatma Metni|Veri Silme ve KVKK Başvurusu|Google Gizlilik Politikası)'
+AD = r'(Döngü Gizlilik Politikası|Gizlilik Politikası ve KVKK Aydınlatma Metni|Veri Silme ve KVKK Başvurusu|Google Gizlilik Politikası|Apple Gizlilik Politikası)'
 def baglantilar(h, oyun):
     def a(m):
         url = m.group(2)
@@ -132,9 +132,9 @@ def denetle(key, h):
     for bad in ('[ŞİRKET', '[YAYIN', '[bağlantı', 'Viroblast', 'viroblast', '<li></li>', '[AVUKAT', 'Render', 'Neon', 'RevenueCat'):
         if bad in h: die('%s: metinde kalmaması gereken işaret: %s' % (key, bad))
     if re.search(r'\[[A-ZÇĞİÖŞÜ ]{4,}', h): die('%s: doldurulmamış köşeli parantez' % key)
-    need = {'kosullar': ['Döngü Americano Okey', '18 yaşını doldurmuş', 'ebeveyn kilidi', 'bilgisayar oyuncu', 'Google ile giriş', 'e-posta adresinizi', 'Çanakkale', 'cayma hakkı', TARIH],
-            'gizlilik': ['Döngü Americano Okey', 'Veri sorumlusu', 'Radore', 'E-posta ile giriş', 'Google ile giriş', 'Ebeveyn kilidi', '1 yıl', 'm.5/2-c', 'Yurt dışına aktarım', 'Saklama süreleri', 'KVKK\'nın 11. maddesindeki', TARIH],
-            'veri-silme': ['Döngü Americano Okey', 'Hesabımı sil', 'info@orvundagames.com', '30 gün', 'Google bağını', TARIH]}[key]
+    need = {'kosullar': ['Döngü Americano Okey', '18 yaşını doldurmuş', 'ebeveyn kilidi', 'bilgisayar oyuncu', 'Google ile giriş', 'e-posta adresinizi', 'Çanakkale', 'cayma hakkı', 'App Store', '24. APP STORE', TARIH],
+            'gizlilik': ['Döngü Americano Okey', 'Veri sorumlusu', 'Radore', 'E-posta ile giriş', 'Google ile giriş', 'Ebeveyn kilidi', '1 yıl', 'm.5/2-c', 'Yurt dışına aktarım', 'Saklama süreleri', 'KVKK\'nın 11. maddesindeki', 'App Store', TARIH],
+            'veri-silme': ['Döngü Americano Okey', 'Hesabımı sil', 'info@orvundagames.com', '30 gün', 'Google bağını', 'App Store', TARIH]}[key]
     for s in need:
         if s not in h: die('%s: beklenen ifade yok: %s' % (key, s))
 
@@ -190,7 +190,7 @@ def site_paketi(belgeler):
     open(os.path.join(P, 'OKU-BENI.txt'), 'w', encoding='utf-8').write(OKU_BENI.replace('{TARIH}', TARIH))
     return P
 
-OKU_BENI = """Döngü Americano Okey — Site Paketi (yasal metinler, 2. sürüm)
+OKU_BENI = """Döngü Americano Okey — Site Paketi (yasal metinler, 3. sürüm)
 =============================================================
 
 {TARIH} · Orvunda Games
@@ -242,7 +242,7 @@ Kontrol
 -------
 
 ☐ Üç adres, siteye giriş yapmamış bir ziyaretçi için açılıyor (gizli pencerede denendi); https ile açılıyor; adresin sonuna "/" eklenince de açılıyor.
-☐ Her sayfanın başında tarih satırı var: "Son güncelleme: {TARIH} (2. sürüm)". Kullanım Koşulları'nda: "Yürürlük tarihi: {TARIH} (2. sürüm)".
+☐ Her sayfanın başında tarih satırı var: "Son güncelleme: {TARIH} (3. sürüm)". Kullanım Koşulları'nda: "Yürürlük tarihi: {TARIH} (3. sürüm)".
 ☐ Sayfalar birbirine bağlanıyor: Gizlilik ↔ Veri Silme; Kullanım Koşulları → Gizlilik ve Veri Silme. Google'ın gizlilik sayfasına giden bağlantı var.
 ☐ Telefonda okunuyor. Çerez ya da duyuru penceresi metni kapatmıyor.
 ☐ Sayfalar herkese açık: şifre ya da üye girişi istemiyor, ülke kısıtı yok, PDF değil normal web sayfası, arama motorlarına kapalı değil.

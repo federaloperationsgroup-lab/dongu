@@ -499,7 +499,7 @@
   }
 
   // ---------- çok oyunculu görünürlük ----------
-  function joinPresence() { var av = A.avatar(); var send = function () { A.NET.send({ t: 'vjoin', code: V.venue.code, name: av.name, avatar: av, acc: A.ACC.auth }); }; if (A.NET.ws && A.NET.ws.readyState === 1) send(); else A.NET.connect(A.settings.server || location.host, send); }
+  function joinPresence() { var av = A.avatar(); var send = function () { A.NET.send({ t: 'vjoin', code: V.venue.code, name: av.name, avatar: av, acc: A.ACC.auth }); }; if (A.NET.ws && A.NET.ws.readyState === 1) send(); else A.NET.connect(A.settings.server || (A.srvHost ? A.srvHost() : location.host), send); }
   function leavePresence() { if (A.NET.ws && A.NET.ws.readyState === 1) A.NET.send({ t: 'vleave' }); V.others = {}; }
   V.onMessage = function (m) {
     if (!V.inside) return;

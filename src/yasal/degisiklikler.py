@@ -330,4 +330,153 @@ DEGISIKLIKLER = [
    "Uygulama telefonunuzdan konum, kamera, mikrofon, rehber, fotoğraf veya bildirim izni istemez.",
    "Uygulama telefonunuzdan konum, kamera, mikrofon, rehber, fotoğraf veya bildirim izni istemez. Google Play'deki izin listesinde görünen biyometrik donanım izni, Google ile giriş için eklenen Android giriş kitaplığıyla birlikte gelir; biyometrik veriniz (parmak izi, yüz) oyuna ve şirketimize ulaşmaz. Satın almada veya girişte kimlik doğrulaması istenirse bunu telefonunuz ve Google yapar.",
    'paket incelemesi: v10.25 paketinde USE_BIOMETRIC ve USE_FINGERPRINT izinleri var (v10.18 paketinde yoktu; androidx.credentials ile geldi)'),
+  # ============================================================ 3. SÜRÜM: APP STORE (25 Aralık 2026) ============================================================
+  # Oyun iPhone ve iPad için App Store'a da çıkıyor (kullanıcı kararı 25 Aralık 2026). Android ve web sürümünde hiçbir şey değişmez.
+  # Kaynaklar (25 Aralık 2026'da okundu): Apple Medya Hizmetleri Şartları, Türkiye (kayıtlı satıcı Apple Distribution International Ltd.; Apple aracı; standart EULA Kaliforniya
+  # hukukuna bağlı, özel EULA varsa onun yerine geçer); Ücretli Uygulamalar Sözleşmesi eki A, B ve D (Türkiye 2. bölümde: Apple Distribution International komisyoncu; EULA'nın
+  # taşıması gereken on asgari hüküm → madde 24); "App Store ve Gizlilik" ve "Uygulama Analizi ve Gizlilik" sayfaları; support.apple.com (Satın Alma İzni; reportaproblem.apple.com).
+  # Oyunun iPhone'daki davranışı koddan: DonguStorePlugin.swift (Apple'a oyuncu kimliği verilmez; kayıtlar yedeğe girmez), server/apple.js + iap.js (imza sunucuda denetlenir, Apple'a istek yok).
+  ('kosullar', "[YAYIN TARİHİ] (2. sürüm)", "[YAYIN TARİHİ] (3. sürüm)", '3. sürüm'),
+  ('gizlilik', "[YAYIN TARİHİ] (2. sürüm)", "[YAYIN TARİHİ] (3. sürüm)", '3. sürüm'),
+  ('veri-silme', "[YAYIN TARİHİ] (2. sürüm)", "[YAYIN TARİHİ] (3. sürüm)", '3. sürüm'),
+  # ---- Koşullar
+  ('kosullar',
+   LI("Ödemeler Google Play üzerinden alınır. Her satın almadan önce ürüne özgü ön bilgilendirme gösterilir."
+      " Ürünler satın alma anında teslim edildiğinden cayma hakkı bulunmaz; bu bilgi satın almadan önce gösterilir ve onayınız alınır. Teslim sorunu yaşarsanız bize yazın."),
+   LI("Ödemeler Android'de Google Play, iPhone ve iPad'de App Store üzerinden alınır. Her satın almadan önce ürüne özgü ön bilgilendirme gösterilir."
+      " Ürünler satın alma anında teslim edildiğinden cayma hakkı bulunmaz; bu bilgi satın almadan önce gösterilir ve onayınız alınır. Teslim sorunu yaşarsanız bize yazın."),
+   'App Store'),
+  ('kosullar',
+   "1.4. Oyun, Android cihazlar için Google Play üzerinden dağıtılır; dongu.app adresinde tarayıcıda oynanan bir sürümü de bulunabilir. Google Play'i kullanırken Google'ın kendi hizmet şartları ve ödeme kuralları da geçerlidir; bu Koşullar onların yerine geçmez. Google bu Koşullar'ın tarafı değildir;",
+   "1.4. Oyun, Android cihazlar için Google Play, iPhone ve iPad için App Store üzerinden dağıtılır; dongu.app adresinde tarayıcıda oynanan bir sürümü de bulunabilir. Bu mağazaları kullanırken Google'ın veya Apple'ın kendi hizmet şartları ve ödeme kuralları da geçerlidir; bu Koşullar onların yerine geçmez. Google ve Apple bu Koşullar'ın tarafı değildir;",
+   'App Store'),
+  ('kosullar',
+   "Uygulama içi satın alımlarda ödemeyi Google Play tahsil eder.",
+   "Uygulama içi satın alımlarda ödemeyi, oyunu indirdiğiniz mağaza tahsil eder.",
+   'App Store'),
+  ('kosullar',
+   "Google bazı satışlarda sağlayıcı adına aracı olarak hareket eder. Bu durum Orvunda Games'in",
+   "Google bazı satışlarda sağlayıcı adına aracı olarak hareket eder. Apple'ın şartlarına göre App Store'da Türkiye'deki satışların kayıtlı satıcısı Apple Distribution International Ltd.'dir (Cork, İrlanda) ve bu şirket uygulamanın sağlayıcısı için aracı olarak hareket eder. Bu durumlar Orvunda Games'in",
+   'App Store: kayıtlı satıcı (Apple Medya Hizmetleri Şartları, Türkiye)'),
+  ('kosullar', "ve Google Play'de yalnızca Türkiye'de yayımlanır.", "ve Google Play ile App Store'da yalnızca Türkiye'de yayımlanır.", 'App Store'),
+  ('kosullar', "veya Google Play'in geri ödeme yollarını kullanabilir.", "veya Google Play'in ya da App Store'un geri ödeme yollarını kullanabilir.", 'App Store'),
+  ('kosullar',
+   "satın almada kimlik doğrulamayı ve yaşa göre içerik sınırını açabilirsiniz. Oyun'un içinde de",
+   "satın almada kimlik doğrulamayı ve yaşa göre içerik sınırını açabilirsiniz. iPhone ve iPad'de Aile Paylaşımı'ndaki Satın Alma İzni özelliğini ve Ekran Süresi'ndeki içerik kısıtlamalarını kullanabilirsiniz. Oyun'un içinde de",
+   'App Store: Apple\'ın aile ayarları'),
+  ('kosullar', "3.6. Oyun'un yaş derecelendirmesi Google Play sayfasında gösterilir.", "3.6. Oyun'un yaş derecelendirmesi, Google Play ve App Store sayfalarında her mağazanın kendi ölçütüne göre gösterilir.", 'App Store'),
+  ('kosullar', "kullanma yetkiniz bulunan Android cihazlara kurma,", "kullanma yetkiniz bulunan Android cihazlara, iPhone'lara ve iPad'lere kurma,", 'App Store'),
+  ('kosullar', "Satın alma yaptıysanız Google Play sipariş numaranızla bize yazın;", "Satın alma yaptıysanız mağazanın (Google Play veya App Store) verdiği sipariş numarasıyla bize yazın;", 'App Store'),
+  ('kosullar', "hesap anahtarınızın telefonunuzun Google yedeğine eklenmesine izin vermez;", "hesap anahtarınızın telefonunuzun Google veya iCloud yedeğine eklenmesine izin vermez;", 'App Store: Library/WebKit yedekten çıkarılır'),
+  ('kosullar', "5.10. Cihazınızın ve Google hesabınızın güvenliğinden siz sorumlusunuz.", "5.10. Cihazınızın ve kullandığınız mağaza hesabının (Google veya Apple hesabı) güvenliğinden siz sorumlusunuz.", 'App Store'),
+  ('kosullar', "Satın alma yalnızca Android uygulamasında yapılır; web sürümünde satış yoktur.", "Satın alma yalnızca Android, iPhone ve iPad uygulamalarında yapılır; web sürümünde satış yoktur.", 'App Store'),
+  ('kosullar',
+   "7.3. Ödemeler Google Play'in ödeme sistemi üzerinden alınır. Kart numaranızı ve kart güvenlik kodunuzu Google işler; biz bu bilgileri görmeyiz ve saklamayız. Google Play'in bize ilettiği sipariş kayıtları (sipariş numarası, ürün, tutar, tarih ve işlem durumu gibi) ise",
+   "7.3. Ödemeler, oyunu indirdiğiniz mağazanın (Google Play veya App Store) ödeme sistemi üzerinden alınır. Kart numaranızı ve kart güvenlik kodunuzu Google veya Apple işler; biz bu bilgileri görmeyiz ve saklamayız. Mağazanın bize ilettiği satış kayıtları (sipariş veya işlem numarası, ürün, tutar, tarih ve işlem durumu gibi) ise",
+   'App Store'),
+  ('kosullar', "Aynı fiyat Google Play ödeme ekranında da gösterilir.", "Aynı fiyat mağazanın ödeme ekranında da gösterilir.", 'App Store'),
+  ('kosullar', "bastıktan sonra Google Play ödeme ekranında onay verdiğinizde doğar;", "bastıktan sonra mağazanın (Google Play veya App Store) ödeme ekranında onay verdiğinizde doğar;", 'App Store'),
+  ('kosullar', "Google ayrıca sipariş numaranızı içeren satın alma belgesini e-posta adresinize gönderir;", "Google veya Apple ayrıca sipariş numaranızı içeren satın alma belgesini mağaza hesabınızın e-posta adresine gönderir;", 'App Store'),
+  ('kosullar', "Google Play'in iade değerlendirmesi, emredici mevzuattan", "Google Play'in veya App Store'un iade değerlendirmesi, emredici mevzuattan", 'App Store'),
+  ('kosullar',
+   "8.4. Geri ödeme talebinizi Google Play üzerinden veya doğrudan info@orvundagames.com adresine yazarak iletebilirsiniz; önce Google'a başvurmanız yasal haklarınızın ön şartı değildir. Talebinizi",
+   "8.4. Geri ödeme talebinizi satın aldığınız mağaza üzerinden (Google Play'de sipariş geçmişinizden, App Store'da reportaproblem.apple.com adresinden) veya doğrudan info@orvundagames.com adresine yazarak iletebilirsiniz; önce Google'a ya da Apple'a başvurmanız yasal haklarınızın ön şartı değildir. App Store'da alınan bir ödemeyi, ödeme aracınıza yalnızca Apple geri yükleyebilir; yasa gereği iade edilmesi gereken bir bedeli Apple iade etmezse size başka bir ödeme yoluyla biz öderiz. Talebinizi",
+   'App Store: iadeyi mağaza yapar; şirketin yasal yükümlülüğü sürer'),
+  ('kosullar',
+   "Sorun sürerse Google Play sipariş numaranızla (GPA ile başlar) bize yazın.",
+   "Sorun sürerse sipariş numaranızla bize yazın (Google Play'de GPA ile başlar; App Store'da Apple'ın e-postayla gönderdiği makbuzda yazar).",
+   'App Store'),
+  ('kosullar',
+   LI("Hizmet: Google Play (Android) · Oyun'daki işlevi: Dağıtım, ödeme ve isteğe bağlı puan verme penceresi"),
+   LI("Hizmet: Google Play (Android) · Oyun'daki işlevi: Dağıtım, ödeme ve isteğe bağlı puan verme penceresi") + '\n' +
+   LI("Hizmet: App Store (iPhone ve iPad) · Oyun'daki işlevi: Dağıtım, ödeme ve isteğe bağlı puan verme penceresi"),
+   'App Store'),
+  ('kosullar', "14.5. Oyun'un çalışması için Google Play sayfasında belirtilen gereksinimleri", "14.5. Oyun'un çalışması için mağaza sayfasında (Google Play veya App Store) belirtilen gereksinimleri", 'App Store'),
+  ('kosullar', "22.6. Genel duyuruları web sitemizde, Google Play sayfasında ya da Oyun içinde yayımlarız.", "22.6. Genel duyuruları web sitemizde, Oyun'un mağaza sayfalarında ya da Oyun içinde yayımlarız.", 'App Store'),
+  ('kosullar',
+   "talebiniz bir satın almayla ilgiliyse Google Play sipariş numaranızı belirtin. Kurtarma kodunuzu ve e-postanıza gelen giriş kodunu kimseye, bize de göndermeyin.</p>",
+   "talebiniz bir satın almayla ilgiliyse mağaza sipariş numaranızı (Google Play veya App Store) belirtin. Kurtarma kodunuzu ve e-postanıza gelen giriş kodunu kimseye, bize de göndermeyin.</p>\n"
+   "<h2>24. APP STORE SÜRÜMÜ İÇİN EK HÜKÜMLER</h2>\n"
+   "<p>24.1. Bu madde yalnızca Oyun'u App Store'dan edinen iPhone ve iPad kullanıcıları için geçerlidir ve Apple'ın, uygulamaların lisans sözleşmelerinde bulunmasını istediği hükümleri içerir. Önceki maddeler App Store sürümünde de geçerlidir.</p>\n"
+   "<p>24.2. Bu Koşullar yalnızca siz ile Orvunda Games arasındadır; Apple ile aranızda değildir. Oyun'dan ve içeriğinden Apple değil, yalnızca Orvunda Games sorumludur.</p>\n"
+   "<p>24.3. Madde 4'teki kullanım hakkı, sahibi olduğunuz veya denetiminizde bulunan Apple markalı cihazlarda ve Apple Medya Hizmetleri Şartları'ndaki kullanım kurallarının izin verdiği ölçüde geçerlidir ve başkasına devredilemez. Bu kuralların Aile Paylaşımı, toplu satın alma veya hesap mirasçılığı yoluyla tanıdığı erişimler saklıdır.</p>\n"
+   "<p>24.4. Oyun'un bakımını ve desteğini Orvunda Games sağlar. Apple'ın Oyun için bakım veya destek verme yükümlülüğü yoktur.</p>\n"
+   "<p>24.5. Oyun, geçerli bir garantiye uygun değilse bunu Apple'a bildirebilirsiniz; Apple, Oyun için ödediğiniz satın alma bedeli varsa bunu size iade eder. Yasaların izin verdiği ölçüde Apple'ın Oyun'la ilgili başka bir garanti yükümlülüğü yoktur. Garantiye uymamaktan doğan diğer talep, zarar ve giderlerin muhatabı Orvunda Games'tir.</p>\n"
+   "<p>24.6. Oyun'a veya onu kullanmanıza ilişkin taleplerinizin muhatabı Apple değil, Orvunda Games'tir. Ürün sorumluluğuna dayanan talepler, Oyun'un yürürlükteki mevzuata uymadığına ilişkin talepler ve tüketicinin korunması, kişisel verilerin korunması veya benzeri mevzuattan doğan talepler buna dâhildir.</p>\n"
+   "<p>24.7. Oyun'un veya Oyun'u kullanmanızın üçüncü bir kişinin fikrî mülkiyet hakkını ihlal ettiği ileri sürülürse, bu iddianın araştırılmasından, savunulmasından ve çözülmesinden Apple değil, yalnızca Orvunda Games sorumludur.</p>\n"
+   "<p>24.8. Amerika Birleşik Devletleri hükûmetinin ambargo uyguladığı veya \"terörü destekleyen\" ülke olarak belirlediği bir ülkede bulunmadığınızı ve aynı hükûmetin yasaklı ya da kısıtlı kişi listelerinde yer almadığınızı beyan edersiniz.</p>\n"
+   "<p>24.9. Oyun'u kullanırken, örneğin mobil veri sözleşmeniz gibi, size uygulanan üçüncü taraf koşullarına uyarsınız.</p>\n"
+   "<p>24.10. Apple ve bağlı şirketleri bu Koşullar'ın üçüncü kişi yararlanıcısıdır. Koşullar'ı kabul ettiğinizde Apple, üçüncü kişi yararlanıcı sıfatıyla bu Koşullar'ı size karşı ileri sürme hakkına sahip olur ve bu hakkı kabul etmiş sayılır.</p>\n"
+   "<p>24.11. Bu madde, tüketici mevzuatından ve önceki maddelerden doğan haklarınızı azaltmaz. Sorularınız ve şikâyetleriniz için iletişim bilgilerimiz madde 1.2 ve 23'tedir.</p>",
+   'App Store: EULA asgari hükümleri (Ücretli Uygulamalar Sözleşmesi ek D, 27 Ağustos 2026)'),
+  # ---- Gizlilik
+  ('gizlilik',
+   "Satın alma yaparsanız ödemenin doğrulanması için Google ile sınırlı bilgi alışverişi yapılır; ayrıntısı aşağıdadır.",
+   "Android'de satın alma yaparsanız ödemenin doğrulanması için Google ile sınırlı bilgi alışverişi yapılır. iPhone ve iPad'de ödeme kaydını sunucumuz kendisi doğrular; bunun için Apple'a bilgi gönderilmez. Ayrıntısı aşağıdadır.",
+   'App Store'),
+  ('gizlilik',
+   LI("Satın almalar Google Play üzerinden yapılır. Ödeme bilgilerinizi Google işler."),
+   LI("Satın almalar Android'de Google Play, iPhone ve iPad'de App Store üzerinden yapılır. Ödeme bilgilerinizi Google veya Apple işler; biz görmeyiz."),
+   'App Store'),
+  ('gizlilik',
+   "fiyatları göstermek ve satın almaları işlemek için cihazınızdaki Google Play hizmetine bağlanır;",
+   "fiyatları göstermek ve satın almaları işlemek için cihazınızdaki mağaza hizmetine (Android'de Google Play, iPhone ve iPad'de App Store) bağlanır;",
+   'App Store'),
+  ('gizlilik', "satış kayıtlarını, satın alma yaptığınızda Google Play bize sunar;", "satış kayıtlarını, satın alma yaptığınızda Google Play veya App Store bize sunar;", 'App Store'),
+  ('gizlilik',
+   "ülke kodu, zaman, durum, satın alma belirtecinin özeti; ön bilgilendirmeyi teyit ettiğinize ve hemen teslime onay verdiğinize ilişkin kayıt</td>\n<td>Ürünün hesabınıza teslimi; satışın ve verdiğiniz onayın kayda geçirilmesi; teslim, iade ve destek taleplerinin sonuçlandırılması</td>\n<td>KVKK m.5/2-c (sözleşmenin kurulması ve ifası); m.5/2-ç (hukuki yükümlülük)</td>\n</tr>",
+   "ülke kodu, zaman, durum, satın alma belirtecinin özeti; ön bilgilendirmeyi teyit ettiğinize ve hemen teslime onay verdiğinize ilişkin kayıt</td>\n<td>Ürünün hesabınıza teslimi; satışın ve verdiğiniz onayın kayda geçirilmesi; teslim, iade ve destek taleplerinin sonuçlandırılması</td>\n<td>KVKK m.5/2-c (sözleşmenin kurulması ve ifası); m.5/2-ç (hukuki yükümlülük)</td>\n</tr>\n" +
+   TR4("Satın alma (App Store üzerinden)",
+       "App Store'un uygulamaya verdiği imzalı işlem kaydı: işlem numarası, ürün, tarih, fiyat ve para birimi, mağaza ülkesi, işlemin durumu ve Apple'ın bu işlem için ürettiği doğrulama değerleri. Kayıt sunucumuzda doğrulanır; tamamı saklanmaz. Sunucumuzdaki satın alma kaydı: oyuncu kimliğiniz, işlem numarası, ürün ve içeriği, fiyat ve para birimi, ülke kodu, zaman, durum; ön bilgilendirmeyi teyit ettiğinize ve hemen teslime onay verdiğinize ilişkin kayıt. İade olursa Apple'ın sunucumuza gönderdiği imzalı iade bildirimi. Apple'ın şirketimize sunduğu satış raporlarında adınız, e-posta adresiniz veya Apple hesabınız yer almaz",
+       "Ürünün hesabınıza teslimi; satışın ve verdiğiniz onayın kayda geçirilmesi; teslim, iade ve destek taleplerinin sonuçlandırılması",
+       "KVKK m.5/2-c (sözleşmenin kurulması ve ifası); m.5/2-ç (hukuki yükümlülük)"),
+   'App Store: server/iap.js appleVerify ve appleNotify'),
+  ('gizlilik',
+   "bize kişiyi tanıtmayan toplu istatistik olarak gösterir; oyun bu amaçla veri toplamaz ve göndermez.",
+   "bize kişiyi tanıtmayan toplu istatistik olarak gösterir. iPhone ve iPad'de Ayarlar › Gizlilik ve Güvenlik › Analizler ve İyileştirmeler bölümündeki \"Geliştiricilerle Paylaş\" seçeneği açıksa Apple da çökme bilgilerini ve kullanım istatistiklerini kendisi toplar ve bize sizi tanıtmayan biçimde gösterir. Oyun bu amaçla veri toplamaz ve göndermez.",
+   'App Store: Apple\'ın çökme istatistikleri ("Uygulama Analizi ve Gizlilik" sayfası)'),
+  ('gizlilik', "Satın alma yalnızca Android uygulamasında yapılır; web sürümünde satış yoktur.", "Satın alma yalnızca Android, iPhone ve iPad uygulamalarında yapılır; web sürümünde satış yoktur.", 'App Store'),
+  ('gizlilik', "<p>Satın almalar Google Play üzerinden yapılır. Uygulama, hesabınız açıldıktan sonra cihazınızdaki Google Play hizmetine bağlanır;", "<p>Android'de satın almalar Google Play üzerinden yapılır. Uygulama, hesabınız açıldıktan sonra cihazınızdaki Google Play hizmetine bağlanır;", 'App Store'),
+  ('gizlilik',
+   "şirketimiz bu kayıtlara erişmez. Ebeveyn kilidinde satın alma şifresi açıksa ödeme adımından önce şifre sorulur.</p>",
+   "şirketimiz bu kayıtlara erişmez.</p>\n"
+   "<p>iPhone ve iPad'de satın almalar App Store üzerinden yapılır. Uygulama, hesabınız açıldıktan sonra cihazınızdaki App Store hizmetine bağlanır; fiyatlar ve satın almanın sonucu oradan gelir. Satın almayı hangi hesabın başlattığı cihazınızda tutulur; Apple'a oyuncu kimliğiniz gönderilmez. Ödeme tamamlanınca App Store uygulamaya imzalı bir işlem kaydı verir; uygulama bu kaydı sunucumuza iletir. Sunucumuz Apple'ın imzasını kendisi doğrular; bunun için Apple'a bilgi göndermez. Apple bir satın almayı iade ederse sunucumuza imzalı bir bildirim gönderir. Kart numaranızı ve kart güvenlik kodunuzu şirketimiz almaz; bunları Apple işler. Apple, mağaza ve ödeme işlemlerinde ayrı bir veri sorumlusudur. Uygulamada Apple'ın telefonunuzla gelen kendi satın alma hizmeti dışında bir satın alma yazılımı bulunmaz.</p>\n"
+   "<p>Ebeveyn kilidinde satın alma şifresi açıksa ödeme adımından önce şifre sorulur.</p>",
+   'App Store'),
+  ('gizlilik',
+   "Uygulama zaman zaman Google Play'in puan verme penceresini açabilir. Puan vermek isteğe bağlıdır; puanınız ve yorumunuz doğrudan Google'a gider.",
+   "Uygulama zaman zaman mağazanın (Google Play veya App Store) puan verme penceresini açabilir. Puan vermek isteğe bağlıdır; puanınız ve yorumunuz doğrudan Google'a veya Apple'a gider.",
+   'App Store'),
+  ('gizlilik', "Uygulama bu kayıtların Google yedeğine alınmasına izin vermez;", "Uygulama bu kayıtların Google veya iCloud yedeğine alınmasına izin vermez;", 'App Store: Library/WebKit yedekten çıkarılır'),
+  ('gizlilik', "oyun sunucumuzdaki hesabınızı, Google Play'deki satın alma kayıtlarınızı ve bizimle", "oyun sunucumuzdaki hesabınızı, Google Play'deki veya App Store'daki satın alma kayıtlarınızı ve bizimle", 'App Store'),
+  ('gizlilik', "Satın almada veya girişte kimlik doğrulaması istenirse bunu telefonunuz ve Google yapar.", "Satın almada veya girişte kimlik doğrulaması istenirse bunu telefonunuz ile Google veya Apple yapar.", 'App Store'),
+  ('gizlilik',
+   "Google Gizlilik Politikası [bağlantı: https://policies.google.com/privacy?hl=tr]</td>\n</tr>",
+   "Google Gizlilik Politikası [bağlantı: https://policies.google.com/privacy?hl=tr]</td>\n</tr>\n" +
+   TR2("Apple (Apple Distribution International Ltd. ve bağlı şirketleri): App Store",
+       "iPhone ve iPad'de oyunun dağıtımı, ödeme ve isteğe bağlı puan verme. Apple, mağaza ve ödeme işlemlerinde ayrı bir veri sorumlusudur. Ayrıntı: Apple Gizlilik Politikası [bağlantı: https://www.apple.com/legal/privacy/tr/]"),
+   'App Store: alıcılar tablosu'),
+  ('gizlilik',
+   "<td>Satın alma yaptığınızda; teknik kayıtlar, uygulama Google Play'e bağlandığında</td>\n</tr>",
+   "<td>Satın alma yaptığınızda; teknik kayıtlar, uygulama Google Play'e bağlandığında</td>\n</tr>\n" +
+   TR4("App Store (mağaza ve ödeme, iPhone ve iPad)",
+       "Apple'ın yurt dışındaki veri merkezleri",
+       "Apple hesabınıza bağlı sipariş ve ödeme kayıtları. Bu bilgileri satın alırken doğrudan Apple'a verirsiniz; Apple bunları kendi veri sorumluluğunda işler. Sunucumuz ödemeyi doğrulamak için Apple'a veri göndermez; oyuncu kimliğiniz gönderilmez",
+       "Satın alma yaptığınızda"),
+   'App Store: yurt dışı tablosu'),
+  ('gizlilik',
+   "<td>Google Play'deki sipariş ve ödeme kayıtları</td>\n<td>Google kendi saklama kurallarını uygular</td>",
+   "<td>Google Play'deki ve App Store'daki sipariş ve ödeme kayıtları</td>\n<td>Google ve Apple kendi saklama kurallarını uygular</td>",
+   'App Store'),
+  # ---- Lig: düzenleyen ve sponsor (App Store 5.3.2: resmî kurallar uygulamada sunulur, Apple'ın sponsor olmadığı yazılır)
+  ('kosullar', "10.8. Lig ve sıralamalar bir eğlence özelliğidir;", "10.8. Ligi Orvunda Games düzenler; Apple ve Google ligin sponsoru değildir ve lige hiçbir şekilde dâhil değildir. Lig ve sıralamalar bir eğlence özelliğidir;", 'App Store: lig'),
+  # ---- Kaba söz süzgeci (v10.28; App Store 1.2: oyuncuların yazdığı içerik için süzgeç)
+  ('kosullar', "10.6. Kaba sözler takma adlarda kendiliğinden engellenir.", "10.6. Kaba sözler takma adlarda kendiliğinden engellenir; süzgecin tanıdığı kaba sözler size gelen özel mesajlarda gizlenir (Ayarlar'dan kapatabilirsiniz).", 'Kaba söz süzgeci'),
+  ('gizlilik', "yalnızca ilgili mesajlar incelenir. Mesajlaşma ebeveyn kilidiyle kapatılabilir;", "yalnızca ilgili mesajlar incelenir. Size gelen mesajlardaki kaba sözleri gizleyen süzgeç cihazınızda çalışır; mesajı değiştirmez, kayıt tutmaz ve Ayarlar'dan kapatılabilir. Mesajlaşma ebeveyn kilidiyle kapatılabilir;", 'Kaba söz süzgeci'),
+  # ---- Veri silme
+  ('veri-silme', "satın alma yaptıysanız Google Play'in bize ilettiği sipariş kayıtları ve sunucumuzdaki", "satın alma yaptıysanız Google Play'in veya App Store'un bize ilettiği satış kayıtları ve sunucumuzdaki", 'App Store'),
+  ('veri-silme', "Satın alma kaydıyla ilgili talepte Google Play sipariş numaranızı yazın;", "Satın alma kaydıyla ilgili talepte mağaza sipariş numaranızı (Google Play veya App Store) yazın;", 'App Store'),
+  ('veri-silme', "Sunucumuzdaki hesabınız, Google Play'deki satın alma kayıtlarınız ve bizimle", "Sunucumuzdaki hesabınız, Google Play'deki veya App Store'daki satın alma kayıtlarınız ve bizimle", 'App Store'),
+  ('veri-silme', "Google hesabınızdaki Google Play geçmişini kendiliğinden kaldırmaz.", "Google hesabınızdaki Google Play geçmişini veya Apple hesabınızdaki App Store geçmişini kendiliğinden kaldırmaz.", 'App Store'),
+  ('veri-silme', "Google'ın kendi veri sorumluluğundaki işlemler için onun başvuru yollarını kullanabilirsiniz.", "Google'ın ve Apple'ın kendi veri sorumluluğundaki işlemler için onların başvuru yollarını kullanabilirsiniz.", 'App Store'),
 ]
