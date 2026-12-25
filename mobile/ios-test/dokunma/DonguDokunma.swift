@@ -5,6 +5,8 @@ import XCTest
 @MainActor
 final class DonguDokunma: XCTestCase {
     private var oyun: XCUIApplication!
+    private var hataNo = 0
+    private var istenen = ""
 
     override func setUp() async throws {
         continueAfterFailure = true
@@ -29,7 +31,8 @@ final class DonguDokunma: XCTestCase {
         return false
     }
     private func kontrol(_ tamam: Bool, _ ad: String, _ ek: Any? = nil) async {
-        let satir = (tamam ? "PASS" : "FAIL") + " dokunma: " + ad + (ek == nil ? "" : " :: " + String(describing: ek!).replacingOccurrences(of: "\n", with: " ").prefix(400))
+        var satir = (tamam ? "PASS" : "FAIL") + " dokunma: " + ad + (ek == nil ? "" : " :: " + String(describing: ek!).replacingOccurrences(of: "\n", with: " ").prefix(400))
+        if !tamam { hataNo += 1; await resim("hata-\(hataNo)"); satir += " · son dokunuşlar: " + (((try? await sayfa("return (window.__DOK || []).slice(-6).join(' | ')")) as? String) ?? "-") + " · istenen \(istenen)" }
         print(satir); _ = try? await iste("yaz", satir, 10)
         XCTAssertTrue(tamam, ad)
     }
@@ -41,92 +44,104 @@ final class DonguDokunma: XCTestCase {
     }
     private func tirnak(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "\\'") + "'" }
     private func nokta(_ v: CGVector) -> XCUICoordinate { oyun.coordinate(withNormalizedOffset: .zero).withOffset(v) }
-    private func dokun(_ sec: String) async throws { let v = try await yer(sec); nokta(v).tap(); await dur(0.5) }
+    private func dokun(_ sec: String) async throws { let v = try await yer(sec); istenen = sec + " \(Int(v.dx)),\(Int(v.dy))"; nokta(v).tap(); await dur(0.6) }
     private func surukle(_ a: CGVector, _ b: CGVector) async { nokta(a).press(forDuration: 0.08, thenDragTo: nokta(b), withVelocity: .slow, thenHoldForDuration: 0.15); await dur(0.8) }
+
+    /// Bir bölüm yarıda kalırsa sebebi yazılır, sonraki bölüm yine denenir
+    private func bolum(_ ad: String, _ govde: () async throws -> Void) async {
+        do { try await govde() } catch { await kontrol(false, ad + ": yarıda kaldı", error.localizedDescription) }
+    }
 
     func testParmaklaOyna() async throws {
         XCUIDevice.shared.orientation = .landscapeRight
         oyun.launch()
-        await kontrol(await bekle("document.querySelector('#gGuest')", 150), "giriş ekranı açıldı")
-        let ekran = try await sayfa("return [innerWidth, innerHeight]")
+        await kontrol(await bekle("document.querySelector('#gGuest') && !document.querySelector('.login.wait')", 150), "giriş ekranı açıldı")
+        let ekran = try await sayfa("window.__DOK = []; ['pointerdown', 'click', 'pointercancel'].forEach(function (n) { addEventListener(n, function (e) { window.__DOK.push(n + ' ' + Math.round(e.clientX) + ',' + Math.round(e.clientY) + ' ' + (e.target.id || e.target.className || e.target.tagName)); }, true); }); return innerWidth + 'x' + innerHeight")
         await kontrol(oyun.frame.width > oyun.frame.height, "yatay ekran", "uygulama \(oyun.frame.size), sayfa \(ekran ?? "")")
+        await dur(1.5)
 
-        // 1) Yazı kutusu ve klavye: kutu görünür kalır, klavye kapanınca sayfa yerine döner
-        try await dokun("#gRecover")
-        await kontrol(await bekle("document.querySelector('#rvCode')", 12), "Hesabımı geri yükle penceresi")
-        try await dokun("#rvCode")
-        let klavye = oyun.keyboards.firstMatch.waitForExistence(timeout: 15); await dur(1)
-        await resim("d1-klavye")
-        let olcu = "var r = document.querySelector('#rvCode').getBoundingClientRect(), v = visualViewport; return { ic: innerHeight, gorunen: Math.round(v.height), ust: Math.round(v.offsetTop), kutuUst: Math.round(r.top), kutuAlt: Math.round(r.bottom), kayma: Math.round(document.scrollingElement.scrollTop), odak: (document.activeElement || {}).id || '' }"
-        let k1 = try await sayfa(olcu)
-        await kontrol(klavye, "kutuya dokununca klavye açıldı", k1)
-        oyun.typeText("ABCDEF"); await dur(0.8)
-        let yazi = try await sayfa("return document.querySelector('#rvCode').value.replace(/[^A-Z]/gi, '').toUpperCase()") as? String
-        await kontrol(yazi == "ABCDEF", "klavyeyle yazılan kutuya geldi", yazi)
-        await kontrol(await bekle("(function () { var r = document.querySelector('#rvCode').getBoundingClientRect(), v = visualViewport; return r.top >= v.offsetTop - 1 && r.bottom <= v.offsetTop + v.height + 1; })()", 4), "yazarken kutu klavyenin altında kalmıyor", try await sayfa(olcu))
-        await resim("d2-yazi")
-        try await sayfa("document.activeElement && document.activeElement.blur()"); await dur(2)
-        await resim("d3-klavye-kapali")
-        let sonra = "var v = visualViewport, s = document.getElementById('stage').getBoundingClientRect(); return { ic: innerHeight, gorunen: Math.round(v.height), ust: Math.round(v.offsetTop), kayma: Math.round(document.scrollingElement.scrollTop), olcek: v.scale, sahneAlt: Math.round(s.bottom) }"
-        await kontrol(await bekle("visualViewport.offsetTop < 1 && document.scrollingElement.scrollTop < 1 && Math.abs(visualViewport.height - innerHeight) < 2 && innerHeight > 300", 6), "klavye kapanınca sayfa yerine döndü", try await sayfa(sonra))
-        try await dokun("#rvNo")
-
-        // 2) Yasal bağlantı Safari'de açılır, dönünce pencere yerindedir
-        try await dokun("#gGuest")
-        await kontrol(await bekle("document.querySelector('#cAdult')", 12), "onay penceresi")
-        try await sayfa("window.__IZI = 7")
-        try await dokun("#overlay a[href$=\"gizlilik\"]")
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        await kontrol(safari.wait(for: .runningForeground, timeout: 40), "gizlilik bağlantısı Safari'de açıldı"); await dur(3)
-        await resim("d4-safari")
-        oyun.activate(); _ = oyun.wait(for: .runningForeground, timeout: 30)
-        await kontrol(await bekle("window.__IZI === 7 && document.querySelector('#cAdult')", 30), "oyuna dönünce pencere yerinde, sayfa yenilenmemiş")
-
-        // 3) Hesap ve lobi
-        try await dokun("#cAdult")
-        await kontrol(await bekle("document.querySelector('#cAdult').checked", 5), "onay kutusu işaretlendi")
-        try await dokun("#cGo")
-        await kontrol(await bekle("document.querySelector('#wPlay')", 30), "hesap açıldı")
-        try await dokun("#wPlay")
-        await kontrol(await bekle("document.querySelector('#lbPlay')", 20), "lobi")
-        await kontrol(await bekle("AO.sounds()[0] === AO.sounds()[1]", 20), "sesler hazır", try await sayfa("return AO.sounds()"))
-
-        // 4) Pencere parmakla kayar
-        try await sayfa("AO.help('settings')"); await dur(1)
-        let g = try await sayfa("return [innerWidth, innerHeight]") as? [NSNumber]; let w = g?[0].doubleValue ?? 874, h = g?[1].doubleValue ?? 402
-        let kay = "Math.max.apply(null, [].map.call(document.querySelectorAll('#overlay, #overlay *'), function (e) { return e.scrollTop; }))"
-        nokta(CGVector(dx: w * 0.4, dy: h * 0.75)).press(forDuration: 0.02, thenDragTo: nokta(CGVector(dx: w * 0.4, dy: h * 0.35)), withVelocity: .fast, thenHoldForDuration: 0); await dur(1)
-        await kontrol(await bekle(kay + " > 20", 4), "ayarlar parmakla kayıyor", try await sayfa("return " + kay))
-        try await sayfa("DonguApp.overlay(null)")
-
-        // 5) Masa: çek, taşı yerinden oynat, sürükleyerek at
-        try await dokun("#lbPlay")
-        await kontrol(await bekle("document.querySelector('.tcard.bot')", 12), "masa seçimi")
-        try await dokun(".tcard.bot")
-        await kontrol(await bekle("document.querySelector('#btnStart')", 25), "elin görevi"); await dur(1)
-        try await dokun("#btnStart")
-        if await bekle("getComputedStyle(document.querySelector('#prepBar')).display !== 'none' && document.querySelector('#prepBar button')", 6) { try? await dokun("#prepBar button") }
-        var tur = 0
-        while tur < 60 { // sıra bana gelene kadar; "alır mısın?" sorusuna Geç
-            tur += 1
-            let d = try? await sayfa("var g = AO.state(); if (!g) return 'yok'; if (g.phase === 'claim' && Okey.claimant(g) === 0) return 'soru'; return g.cp === 0 ? g.phase : 'bekle'") as? String
-            if d == "soru" { try? await dokun("#btnPass") } else if d == "pickup" { try? await dokun("#btnDraw") } else if d == "play" { break }
-            await dur(1)
+        await bolum("onay penceresi ve bağlantı") {
+            try await dokun("#gRecover") // koşullar onaylanmadıysa önce onay penceresi açılır
+            await kontrol(await bekle("document.querySelector('#cAdult')", 15), "düğmeye dokununca onay penceresi açıldı")
+            try await sayfa("window.__IZI = 7")
+            try await dokun("#overlay a[href$=\"gizlilik\"]")
+            let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+            await kontrol(safari.wait(for: .runningForeground, timeout: 40), "gizlilik bağlantısı Safari'de açıldı"); await dur(3)
+            await resim("d1-safari")
+            oyun.activate(); _ = oyun.wait(for: .runningForeground, timeout: 30)
+            await kontrol(await bekle("window.__IZI === 7 && document.querySelector('#cAdult')", 30), "oyuna dönünce pencere yerinde, sayfa yenilenmemiş")
+            await dur(1); await resim("d2-donus")
+            try await dokun("#cAdult")
+            await kontrol(await bekle("document.querySelector('#cAdult').checked", 6), "onay kutusu işaretlendi")
+            try await dokun("#cGo")
         }
-        await kontrol(await bekle("AO.state().cp === 0 && AO.state().phase === 'play'", 5), "ÇEK düğmesiyle taş çekildi")
-        await resim("d5-masa")
-        let sira = "[].map.call(document.querySelectorAll('#rack .slot'), function (s) { var t = s.querySelector('.t'); return t ? t.dataset.id : '-'; }).join(' ')"
-        let once = try await sayfa("return " + sira) as? String
-        let a = try await yer("#rack .t"), b = try await sayfa("var t = document.querySelectorAll('#rack .t')[3].getBoundingClientRect(); return [t.left + t.width / 2, t.top + t.height / 2]") as? [NSNumber]
-        await surukle(a, CGVector(dx: b?[0].doubleValue ?? 0, dy: b?[1].doubleValue ?? 0))
-        let sonraki = try await sayfa("return " + sira) as? String
-        await kontrol(once != sonraki && once != nil, "taş parmakla yer değiştirdi", "\(once ?? "") → \(sonraki ?? "")")
-        let n = try await sayfa("return AO.state().players[0].hand.length") as? NSNumber
-        await surukle(try await yer("#rack .t"), try await yer("#mydisc"))
-        await kontrol(await bekle("AO.state().players[0].hand.length === \((n?.intValue ?? 15) - 1)", 8), "taş sürüklenerek atıldı", try await sayfa("var g = AO.state(); return [g.players[0].hand.length, g.phase, g.cp]"))
-        await resim("d6-atildi")
-        await kontrol(await bekle("visualViewport.scale === 1 && document.scrollingElement.scrollTop === 0", 3), "sayfa büyümedi, kaymadı")
-        let hata = try await sayfa("return window.__GUNLUK") as? [String]
-        await kontrol((hata ?? []).isEmpty, "sayfa hatası yok", hata)
+
+        await bolum("klavye") { // yazı kutusu görünür kalır, klavye kapanınca sayfa yerine döner
+            if !(await bekle("document.querySelector('#rvCode')", 12)) { try await dokun("#gRecover") }
+            await kontrol(await bekle("document.querySelector('#rvCode')", 12), "Hesabımı geri yükle penceresi")
+            try await dokun("#rvCode")
+            let klavye = oyun.keyboards.firstMatch.waitForExistence(timeout: 15); await dur(1.2)
+            await resim("d3-klavye")
+            let olcu = "var r = document.querySelector('#rvCode').getBoundingClientRect(), v = visualViewport, s = document.getElementById('stage').getBoundingClientRect(); return JSON.stringify({ ic: innerHeight, gorunen: Math.round(v.height), ust: Math.round(v.offsetTop), kutuUst: Math.round(r.top), kutuAlt: Math.round(r.bottom), kayma: Math.round(document.scrollingElement.scrollTop), sahne: Math.round(s.height), odak: (document.activeElement || {}).id || '' })"
+            await kontrol(klavye, "kutuya dokununca klavye açıldı", try await sayfa(olcu))
+            oyun.typeText("ABCDEF"); await dur(0.8)
+            let yazi = try await sayfa("return document.querySelector('#rvCode').value.replace(/[^A-Z]/gi, '').toUpperCase()") as? String
+            await kontrol(yazi == "ABCDEF", "klavyeyle yazılan kutuya geldi", yazi)
+            await kontrol(await bekle("(function () { var r = document.querySelector('#rvCode').getBoundingClientRect(), v = visualViewport; return r.top >= v.offsetTop - 1 && r.bottom <= v.offsetTop + v.height + 1; })()", 4), "yazarken kutu klavyenin altında kalmıyor", try await sayfa(olcu))
+            await resim("d4-yazi")
+            try await sayfa("document.activeElement && document.activeElement.blur()"); await dur(2.5)
+            await resim("d5-klavye-kapali")
+            await kontrol(await bekle("visualViewport.offsetTop < 1 && document.scrollingElement.scrollTop < 1 && Math.abs(visualViewport.height - innerHeight) < 2 && innerHeight > 300", 6), "klavye kapanınca sayfa yerine döndü", try await sayfa(olcu))
+            try await dokun("#rvNo")
+        }
+
+        await bolum("hesap ve lobi") {
+            if !(await bekle("!document.querySelector('#overlay .card')", 4)) { try await sayfa("DonguApp.overlay(null)") }
+            try await dokun("#gGuest")
+            await kontrol(await bekle("document.querySelector('#wPlay')", 40), "misafir girişiyle hesap açıldı")
+            try await dokun("#wPlay")
+            await kontrol(await bekle("document.querySelector('#lbPlay')", 25), "lobi")
+            await kontrol(await bekle("AO.sounds()[0] === AO.sounds()[1]", 25), "sesler hazır", try await sayfa("return AO.sounds().join('/')"))
+            await dur(1); await resim("d6-lobi")
+        }
+
+        await bolum("parmakla kaydırma") {
+            try await sayfa("AO.help('settings')"); await dur(1.2)
+            let g = try await sayfa("return [innerWidth, innerHeight]") as? [NSNumber]; let w = g?[0].doubleValue ?? 874, h = g?[1].doubleValue ?? 402
+            let kay = "Math.max.apply(null, [].map.call(document.querySelectorAll('#overlay, #overlay *'), function (e) { return e.scrollTop; }))"
+            nokta(CGVector(dx: w * 0.4, dy: h * 0.78)).press(forDuration: 0.02, thenDragTo: nokta(CGVector(dx: w * 0.4, dy: h * 0.38)), withVelocity: .fast, thenHoldForDuration: 0); await dur(1.2)
+            await kontrol(await bekle(kay + " > 20", 5), "ayarlar parmakla kayıyor", try await sayfa("return " + kay))
+            await resim("d7-ayarlar")
+            try await sayfa("DonguApp.overlay(null)")
+        }
+
+        await bolum("masa") { // çek, taşı yerinden oynat, sürükleyerek at
+            try await dokun("#lbPlay")
+            await kontrol(await bekle("document.querySelector('.tcard.bot')", 15), "masa seçimi"); await dur(1)
+            try await dokun(".tcard.bot")
+            await kontrol(await bekle("document.querySelector('#btnStart')", 30), "elin görevi"); await dur(1.5)
+            try await dokun("#btnStart")
+            if await bekle("document.querySelector('#prepBar button') && document.querySelector('#prepBar button').getBoundingClientRect().width > 0", 8) { try? await dokun("#prepBar button") }
+            for _ in 0..<70 { // sıra bana gelene kadar; "alır mısın?" sorusuna Geç
+                let d = (try? await sayfa("var g = AO.state(); if (!g) return 'yok'; if (g.phase === 'claim' && Okey.claimant(g) === 0) return 'soru'; return g.cp === 0 ? g.phase : 'bekle'")) as? String
+                if d == "soru" { try? await dokun("#btnPass") } else if d == "pickup" { try? await dokun("#btnDraw") } else if d == "play" { break }
+                await dur(1)
+            }
+            await kontrol(await bekle("AO.state().cp === 0 && AO.state().phase === 'play'", 6), "ÇEK düğmesiyle taş çekildi")
+            await dur(1); await resim("d8-masa")
+            let sira = "[].map.call(document.querySelectorAll('#rack .slot'), function (s) { var t = s.querySelector('.t'); return t ? t.dataset.id : '-'; }).join(' ')"
+            let once = try await sayfa("return " + sira) as? String
+            let b = try await sayfa("var t = document.querySelectorAll('#rack .t')[3].getBoundingClientRect(); return [t.left + t.width / 2, t.top + t.height / 2]") as? [NSNumber]
+            await surukle(try await yer("#rack .t"), CGVector(dx: b?[0].doubleValue ?? 0, dy: b?[1].doubleValue ?? 0))
+            let sonraki = try await sayfa("return " + sira) as? String
+            await kontrol(once != nil && once != sonraki, "taş parmakla yer değiştirdi", "\(once ?? "") → \(sonraki ?? "")")
+            let n = (try await sayfa("return AO.state().players[0].hand.length") as? NSNumber)?.intValue ?? 15
+            await surukle(try await yer("#rack .t"), try await yer("#mydisc"))
+            await kontrol(await bekle("AO.state().players[0].hand.length === \(n - 1)", 10), "taş sürüklenerek atıldı", try await sayfa("var g = AO.state(); return g.players[0].hand.length + ' taş, ' + g.phase + ', sıra ' + g.cp"))
+            await dur(1); await resim("d9-atildi")
+        }
+        await kontrol(await bekle("visualViewport.scale === 1 && document.scrollingElement.scrollTop === 0", 4), "sayfa büyümedi, kaymadı")
+        let hata = try await sayfa("return window.__GUNLUK.join(' | ')") as? String
+        await kontrol((hata ?? "").isEmpty, "sayfa hatası yok", hata)
     }
 }
