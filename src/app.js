@@ -6,7 +6,7 @@
   if (window.DonguI18n && DonguI18n.en && window.Okey && Okey.COLORS) Okey.COLORS.splice(0, 4, 'Fire', 'Star', 'Water', 'Sun');
   var SC = 1; // sahne ölçeği (1600×900 -> ekran)
   var ME = 0;
-  var VERSION = '10.26';
+  var VERSION = '10.27';
   var INVITE_ON = true; // v10.10 (K177): masa daveti / "Bu grupla yeniden" / arkadaşla "Oyna" — sunucu desteğiyle birlikte açılır
   // v10.02 (K139): mağaza uygulaması (Capacitor, Android + iOS) — sayfa paketten (capacitor://localhost / https://localhost) açılır, sunucu sabit dongu.app
   var NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -404,7 +404,7 @@
     });
   }
   function iapSend(list, cb) { // satın almaları sunucuya bildir: doğrulanır ve hesaba işlenir; sunucunun "bitir" dedikleri mağazada bitirilir
-    var P = iapPlugin(), st = iapStoreName(); list = (list || []).filter(function (x) { return x && x.id && x.token; });
+    var P = iapPlugin(), st = iapStoreName(); list = (list || []).filter(function (x) { return x && x.id && x.token; }).slice(0, 10); // sunucu istek başına en çok 10 kayıt işler; kalanlar sonraki açılışta
     // v10.23 (K244): Google Play'e oyuncu kimliği gönderilmez. Satın almayı hangi hesabın başlattığı yalnız bu cihazda durur (ao.buyowner); başka hesabın bekleyen satın alması bu hesaba işlenmez.
     var ow = load('ao.buyowner', {}) || {}, all = list.length; list = list.filter(function (x) { return !ow[x.id] || ow[x.id] === ACC.auth.id; }); var foreign = all - list.length;
     if (!P || !list.length) return cb(null, { credited: [], finish: [], results: [], foreign: foreign });
@@ -521,7 +521,7 @@
         if (code === 'cancelled' || (e && e.userCancelled) || /cancel|iptal/i.test((e && e.message) || '')) return;
         if (code === 'owned' && prevOw && prevOw !== ACC.auth.id) { toast(__L("Bu satın alma bu cihazdaki başka bir hesabınla yapıldı; o hesaba geçince işlenir."), 'warn', 6000); return; } // v10.23
         if (code === 'owned') { toast(__L("Bu üründe tamamlanmamış bir satın alman var; hesabına işleniyor…"), ''); iapRecover(); return; } // önceki ödeme teslim edilmeden kalmış: mağazadaki satın alma hesaba işlenir
-        var why = code === 'network' ? __L("Google Play'e ulaşılamadı; bağlantını denetleyip tekrar dene.") : code === 'billing_unavailable' ? __L("Bu cihazda Google Play ödemesi kullanılamıyor.") : code === 'unavailable' ? __L("Bu ürün mağazada bulunamadı.") : ((e && e.message) || __L("mağaza hatası"));
+        var why = code === 'network' ? __L("Mağazaya ulaşılamadı ({0}); bağlantını denetleyip tekrar dene.", [(storeLabel())]) : code === 'billing_unavailable' ? __L("Bu cihazda satın alma kullanılamıyor ({0}).", [(storeLabel())]) : code === 'unavailable' ? __L("Bu ürün mağazada bulunamadı.") : ((e && e.message) || __L("mağaza hatası"));
         toast(__L("Satın alma tamamlanamadı: {0}", [(why)]), 'warn'); });
   }
   function iapRestore(btn) { var P = iapPlugin(); if (!P) return; btn.disabled = true;

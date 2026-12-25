@@ -60,7 +60,7 @@ const restart = (env) => { const out = fs.openSync(LOG, 'a'); const p = spawn('n
   ok(ids === 'baslangic,altin_kucuk,altin_orta,altin_buyuk,altin_dev', 'ürün listesi: 5 ürün, Başlangıç Paketi başta', ids);
   const byId = {}; (pr.products || []).forEach((p) => (byId[p.id] = p));
   ok(byId.altin_kucuk.gold === 5000 && byId.altin_orta.gold === 16500 && byId.altin_buyuk.gold === 48000 && byId.altin_dev.gold === 130000 && byId.baslangic.gold === 3000 && byId.baslangic.once && byId.baslangic.items.join() === 'c_fikret', 'altın miktarları ve Başlangıç Paketi içeriği (K190)');
-  ok(pr.store && pr.store.play === true && pr.store.sandbox === false && Object.keys(pr.store).sort().join() === 'play,sandbox', 'mağaza özeti: Google Play doğrulaması açık, deneme ret; iç ayrıntı verilmiyor', JSON.stringify(pr.store));
+  ok(pr.store && pr.store.play === true && pr.store.sandbox === false && pr.store.apple === true && Object.keys(pr.store).sort().join() === 'apple,play,sandbox', 'mağaza özeti: Google Play doğrulaması açık, deneme ret; iç ayrıntı verilmiyor', JSON.stringify(pr.store));
   ok(pr.seller && /Limited Şirketi$/.test(pr.seller.unvan) && /^\d{16}$/.test(pr.seller.mersis) && /Çanakkale/.test(pr.seller.adres) && /\d{3}/.test(pr.seller.tel) && pr.seller.eposta === 'info@orvundagames.com', 'v10.22: satıcı bilgisi ürün listesiyle gelir (unvan, MERSİS, adres, telefon, e-posta)', Object.keys(pr.seller || {}).join());
   // ---- hesap denetimi ve boş / bozuk istekler
   let r = await S.post(PORT, '/api/iap/sync', { purchases: [] }); ok(r.status === 400, 'eşitleme: hesap bilgisi yok → reddedilir', r.status + ' ' + r.body);
@@ -70,7 +70,7 @@ const restart = (env) => { const out = fs.openSync(LOG, 'a'); const p = spawn('n
   r = await one(A, 'altin_kucuk', 'hic-olmamis-bir-belirtec-0123456789'); ok(r.state === 'invalid' && !r.finish.length && (await me(A)).coins === c0, 'Google\'ın tanımadığı belirteç: geçersiz, altın yok, tüketilmez', JSON.stringify(r.results));
   g0 = G.gets; r = await one(A, 'altin_kucuk', 'boşluklu "bozuk" belirteç <x>'); ok(r.state === 'invalid' && G.gets === g0, 'bozuk biçimli belirteç Google\'a sorulmadan reddedilir', JSON.stringify(r.results));
   r = await one(A, 'altin_yok', buy(A.id, 'altin_kucuk')); ok(r.state === 'unknown' && G.gets === g0 && (await me(A)).coins === c0, 'tanımsız ürün: Google\'a sorulmaz, altın yok', JSON.stringify(r.results));
-  r = await sync(A, [{ store: 'apple', product: 'altin_kucuk', token: 'x'.repeat(40) }]); ok(r.results && r.results[0] && r.results[0].state === 'unsupported' && (await me(A)).coins === c0, 'App Store satın alması bu sürümde işlenmez (ayrı sürüm)', JSON.stringify(r.results));
+  r = await sync(A, [{ store: 'apple', product: 'altin_kucuk', token: 'x'.repeat(40) }]); ok(r.results && r.results[0] && r.results[0].state === 'invalid' && !r.finish.length && (await me(A)).coins === c0, 'v10.27: App Store imzası taşımayan kayıt geçersiz, altın yok (ayrıntı: qa_apple)', JSON.stringify(r.results));
   // ---- satın alma: doğrulanır, bir kez işlenir, tüketilir
   const T1 = buy(A.id, 'altin_kucuk'); r = await one(A, 'altin_kucuk', T1);
   ok(r.state === 'ok' && r.credited.length === 1 && r.credited[0].gold === 5000 && r.finish.join() === T1 && r.player && r.player.coins === c0 + 5000, 'Küçük Kese: +5.000, uygulamaya "bitir" denir', JSON.stringify(r).slice(0, 160));

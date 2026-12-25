@@ -6,7 +6,7 @@ V=$1; MSG=$2; R=/home/claude/dongu; P=/home/claude/okey/pkg
 cd $R && [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || { echo "depo main dalında değil: $(git rev-parse --abbrev-ref HEAD)"; exit 1; }
 git fetch -q origin main && git reset -q --hard origin/main
 for f in $(cd $R && ls public*.zip assets*.zip 2>/dev/null); do [ -f $P/$f ] || git rm -q $f; done
-for f in README.md accounts.js ads.js baglanti.js bots.js economy.js engine.js eposta.js google.js iap.js moderation.js package.json server.js social.js venues.js $(cd $P && ls public*.zip assets*.zip); do cp $P/$f $R/$f; done
+for f in README.md accounts.js ads.js apple.js baglanti.js bots.js economy.js engine.js eposta.js google.js iap.js moderation.js package.json server.js social.js venues.js $(cd $P && ls public*.zip assets*.zip); do cp $P/$f $R/$f; done
 # v10.19: mobil kabuk ve derleme iş akışları da çalışma klasöründen eşitlenir (depo = çalışma klasörü; üretilen android/ ios/ www/ node_modules kopyalanmaz)
 M=/home/claude/okey/mobile
 for f in .gitignore README.md app-config.json capacitor.config.json debug-test.keystore imzala.sh optional-plugins.sh package.json paket-bilgisi.py patch-native.sh prepare-www.sh skadnetwork.txt; do cp $M/$f $R/mobile/$f; done
@@ -16,7 +16,7 @@ cp /home/claude/okey/ci/*.yml $R/.github/workflows/
 rm -rf $R/sunucu && cp -r /home/claude/okey/sunucu $R/sunucu     # v10.20: Türkiye sunucusu kurulum takımı (kur.sh + yardımcı komutlar)
 git add -A
 # v10.20: gönderilecek dosyalar tam mı? (yok sayma kuralı yüzünden eksik kalan dosya derlemeyi kırar; yayımlanan = denenen olmalı)
-for f in mobile/plugins/dongu-store/package.json mobile/plugins/dongu-store/android/build.gradle mobile/plugins/dongu-store/android/src/main/AndroidManifest.xml mobile/plugins/dongu-store/android/src/main/java/app/dongu/store/DonguStorePlugin.java mobile/optional-plugins.sh sunucu/kur.sh sunucu/README.md sunucu/systemd/dongu.service $(cd /home/claude/okey && ls sunucu/bin/* sunucu/systemd/*); do
+for f in mobile/plugins/dongu-store/package.json mobile/plugins/dongu-store/DonguStore.podspec mobile/plugins/dongu-store/ios/Sources/DonguStore/DonguStorePlugin.swift mobile/plugins/dongu-store/android/build.gradle mobile/plugins/dongu-store/android/src/main/AndroidManifest.xml mobile/plugins/dongu-store/android/src/main/java/app/dongu/store/DonguStorePlugin.java mobile/optional-plugins.sh sunucu/kur.sh sunucu/README.md sunucu/systemd/dongu.service $(cd /home/claude/okey && ls sunucu/bin/* sunucu/systemd/*); do
   [ -n "$(git ls-files -- "$f")" ] || { echo "HATA: $f depoya girmiyor (yok sayma kuralı?). Gönderim durduruldu."; git reset -q; exit 1; }
 done
 [ -z "$(cd /home/claude/okey && find mobile/plugins sunucu -type f | while read -r f; do [ -n "$(git -C $R ls-files -- "$f")" ] || echo "$f"; done)" ] || { echo "HATA: mobile/plugins ya da sunucu altında depoya girmeyen dosya var. Gönderim durduruldu."; git reset -q; exit 1; }
