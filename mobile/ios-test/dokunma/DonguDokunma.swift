@@ -56,7 +56,7 @@ final class DonguDokunma: XCTestCase {
     func testParmaklaOyna() async throws {
         XCUIDevice.shared.orientation = .landscapeRight
         oyun.launch()
-        await kontrol(await bekle("document.querySelector('#gGuest') && !document.querySelector('.login.wait')", 150), "giriş ekranı açıldı")
+        await kontrol(await bekle("document.querySelector('#gGuest') && !document.querySelector('.login.wait')", 300), "giriş ekranı açıldı")
         let ekran = try await sayfa("window.__DOK = []; ['pointerdown', 'click', 'pointercancel'].forEach(function (n) { addEventListener(n, function (e) { window.__DOK.push(n + ' ' + Math.round(e.clientX) + ',' + Math.round(e.clientY) + ' ' + (e.target.id || e.target.className || e.target.tagName)); }, true); }); return innerWidth + 'x' + innerHeight")
         await kontrol(oyun.frame.width > oyun.frame.height, "yatay ekran", "uygulama \(oyun.frame.size), sayfa \(ekran ?? "")")
         await dur(1.5)

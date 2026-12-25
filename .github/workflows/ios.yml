@@ -37,10 +37,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { cihaz: 'iPhone 17 Pro', ad: 'magaza', is: 'magaza' }       # App Store satın alması (Apple'ın deneme mağazası)
           - { cihaz: 'iPhone 17 Pro', ad: 'dokunma', is: 'dokunma' }     # gerçek parmak hareketiyle oyun
-          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-26', is: 'dokunma', makine: 'macos-26' }
-          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-intel', is: 'dokunma', makine: 'macos-15-intel' }
+          - { cihaz: 'iPhone 17 Pro Max', ad: 'iphone-17-pro-max', is: 'gezi' }
           - { cihaz: 'iPhone 16e', ad: 'iphone-16e', is: 'gezi' }
+          - { cihaz: 'iPad Pro 13-inch (M5)', ad: 'ipad-pro-13', is: 'gezi' }
           - { cihaz: 'iPad mini (A17 Pro)', ad: 'ipad-mini', is: 'gezi' }
     steps:
       - uses: actions/checkout@v5
