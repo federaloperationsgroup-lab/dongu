@@ -30,7 +30,7 @@ jobs:
           for a in P8:APPLE_KEY_P8 KID:APPLE_KEY_ID ISS:APPLE_ISSUER_ID; do v=$(printenv "${a%%:*}" || true); [ -n "$v" ] && echo "${a#*:} tanımlı" || { echo "::error::${a#*:} tanımlı değil"; e=1; }; done; [ -z "${e:-}" ]
           sh mobile/ios-yukle.sh --sina
   deneme:
-    if: (github.ref == 'refs/heads/ios-deneme' && !contains(github.event.head_commit.message, '[anahtar]') && !contains(github.event.head_commit.message, '[yalniz]')) || inputs.deneme
+    if: inputs.deneme || (github.ref == 'refs/heads/ios-deneme' && !inputs.anahtar && !contains(github.event.head_commit.message, '[anahtar]') && !contains(github.event.head_commit.message, '[yalniz]'))
     runs-on: ${{ matrix.makine || 'macos-15' }}   # macos-latest'te, bazı saatlerde macos-15'te de boş makine bulunamıyor (25 Aralık 2026); 'makine' ile başka tür seçilir
     timeout-minutes: 45
     strategy:   # her cihaz ayrı Mac'te gezilir: beş sanal cihaz aynı makinede sırayla açılınca makine bellek yetersizliğinden düşüyordu (25 Aralık 2026)
@@ -39,6 +39,7 @@ jobs:
         include:
           - { cihaz: 'iPhone 17 Pro', ad: 'magaza', is: 'magaza' }       # App Store satın alması (Apple'ın deneme mağazası)
           - { cihaz: 'iPhone 17 Pro', ad: 'dokunma', is: 'dokunma' }     # gerçek parmak hareketiyle oyun
+          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-26', is: 'dokunma', makine: 'macos-26' }
           - { cihaz: 'iPhone 17 Pro Max', ad: 'iphone-17-pro-max', is: 'gezi' }
           - { cihaz: 'iPhone 16e', ad: 'iphone-16e', is: 'gezi' }
           - { cihaz: 'iPad Pro 13-inch (M5)', ad: 'ipad-pro-13', is: 'gezi' }
