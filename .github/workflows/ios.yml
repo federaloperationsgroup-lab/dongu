@@ -68,7 +68,7 @@ jobs:
           gh release view ios-deneme >/dev/null 2>&1 || gh release create ios-deneme --prerelease --target "${{ github.sha }}" --title "iPhone denemesi (geçici)" --notes "Sanal iPhone ve iPad denemesinin ekran görüntüleri. Geçicidir; iş bitince silinir." || true
           (while sleep 60; do { date; tail -40 out/gezinti.log; ps -Ao pcpu,rss,comm -r | head -8; vm_stat | head -6; } > "out/canli-${{ matrix.ad }}.txt" 2>&1; gh release upload ios-deneme "out/canli-${{ matrix.ad }}.txt" --clobber >/dev/null 2>&1 || true; done) &
           mkdir -p "$RUNNER_TEMP/srv" && cp *.js package.json *.zip "$RUNNER_TEMP/srv/" && (cd "$RUNNER_TEMP/srv" && npm install --omit=dev --no-audit --no-fund 2>&1 | tail -2)
-          (cd "$RUNNER_TEMP/srv" && PORT=8787 ADMIN_KEY=deneme IAP_SANDBOX_OK=1 nohup node server.js > "$GITHUB_WORKSPACE/out/sunucu.log" 2>&1 &)
+          (cd "$RUNNER_TEMP/srv" && PORT=8787 ADMIN_KEY=deneme IAP_SANDBOX_OK=1 nohup node server.js 2>&1 | while IFS= read -r x; do echo "$(date +%H:%M:%S) $x"; done > "$GITHUB_WORKSPACE/out/sunucu.log" &)
           for i in $(seq 1 60); do curl -sf http://localhost:8787/durum >/dev/null && break; sleep 2; done; curl -s http://localhost:8787/durum | head -c 300; echo
           node mobile/ios-test/surucu.js "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" out "${{ matrix.cihaz }}" 2>&1 | tee out/gezinti.log
       - name: Görüntüleri küçült ve ios-deneme sayfasına koy
