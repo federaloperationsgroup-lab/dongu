@@ -1,12 +1,13 @@
 // Sanal iPhone / iPad'de oyunu gezer (GitHub'daki Mac'te çalışır): node surucu.js <App.app> <çıktı klasörü> "iPhone 17 Pro,iPad Pro 13-inch (M5)"
 // Oyun, aynı Mac'te açılan yerel sunucuya (8787) bağlanır; canlı sunucuya hesap açılmaz. Görüntüler gerçek iOS ekranıdır.
-const http = require('http'), fs = require('fs'), path = require('path'); const { execFileSync } = require('child_process');
+const http = require('http'), fs = require('fs'), path = require('path'); const { execFileSync, execFile } = require('child_process');
 const [, , APP, OUT, LIST] = process.argv; const BUNDLE = 'app.dongu.okey';
-const q = [], wait = {}; let seq = 0, seen = 0;
+const q = [], wait = {}; let seq = 0, seen = 0, acilis = 0; const enBellek = {};
+setInterval(() => execFile('sh', ['-c', 'ps -Ao rss,comm | grep -iE "WebContent|WebKit.GPU|App.app/App$"'], (e, o) => { if (!e) String(o).split('\n').forEach((l) => { const m = /^\s*(\d+)\s+(.*)$/.exec(l); if (m) { const k = m[2].split('/').pop(), v = Math.round(m[1] / 1024); enBellek[k] = Math.max(enBellek[k] || 0, v); } }); }), 3000).unref();
 http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', '*'); if (req.method === 'OPTIONS') return res.end();
   if (req.url === '/al') { seen = Date.now(); res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(q.shift() || {})); }
-  let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => { res.end('ok'); try { const o = JSON.parse(b), w = wait[o.id]; if (w) { delete wait[o.id]; w(o); } } catch (e) {} });
+  let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => { res.end('ok'); if (req.url === '/basla') { acilis++; return console.log('  sayfa açıldı (' + acilis + '. kez) ' + new Date().toISOString().slice(11, 19)); } try { const o = JSON.parse(b), w = wait[o.id]; if (w) { delete wait[o.id]; w(o); } } catch (e) {} });
 }).listen(9777);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const js = (code, ms) => new Promise((res, rej) => { const id = ++seq; wait[id] = (o) => (o.ok ? res(o.v) : rej(new Error(o.v))); q.push({ id, js: code }); setTimeout(() => { if (wait[id]) { delete wait[id]; rej(new Error('zaman aşımı: ' + code.slice(0, 70))); } }, ms || 25000); });
@@ -56,7 +57,10 @@ let pass = 0, fail = 0; const ok = (c, n, x) => { c ? pass++ : fail++; console.l
       try { console.log('  bellek (MB): ' + execFileSync('sh', ['-c', 'ps -Ao rss,comm | grep -iE "WebContent|WebKit.GPU|App.app/App" | sort -rn | head -4 | awk \'{n=split($0,a,"/"); printf "%d %s | ", $1/1024, a[n]}\''], { encoding: 'utf8' })); } catch (e) {}
       try { console.log('  makine: ' + execFileSync('sh', ['-c', 'ps -Ao pcpu,rss,comm -r | head -7 | tr "\\n" "|"'], { encoding: 'utf8' }).slice(0, 600)); } catch (e) {} const g = await js('return window.__GUNLUK'); ok(g.length === 0, name + ': sayfa hatası yok', g.slice(0, 5).join(' | '));
       let kap = ''; try { kap = sim('get_app_container', d.udid, BUNDLE, 'data').trim(); } catch (e) {} if (kap) { const x = execFileSync('sh', ['-c', 'ls -d "' + kap + '"/Library/WebKit/* 2>/dev/null; xattr "' + kap + '/Library/WebKit" 2>/dev/null; find "' + kap + '/Library/WebKit" -iname "*localstorage*" | head -3'], { encoding: 'utf8' }); console.log('  depo:\n' + x.split(kap).join('…')); ok(/backup/i.test(x), name + ': oyun kayıtları yedekten çıkarılmış'); }
-    } catch (e) { ok(false, name + ': beklenmeyen hata', e.message); shot('99-hata'); }
+      ok(acilis === 1, name + ': sayfa hiç düşüp yenilenmedi', acilis + ' açılış');
+    } catch (e) { ok(false, name + ': beklenmeyen hata', e.message); shot('99-hata'); await sleep(20000); shot('99-hata-20sn'); console.log('  sayfa açılışı: ' + acilis); }
+    console.log('  en yüksek bellek (MB): ' + JSON.stringify(enBellek)); acilis = 0;
+    if (fail) try { fs.writeFileSync(path.join(OUT, 'cihaz-gunluk.txt'), execFileSync('sh', ['-c', 'xcrun simctl spawn ' + d.udid + ' log show --last 12m --style compact --predicate \'(process BEGINSWITH "com.apple.WebKit" OR process == "App" OR process == "runningboardd" OR process == "ReportCrash") AND (eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "crash" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "memory" OR eventMessage CONTAINS[c] "unresponsive" OR eventMessage CONTAINS[c] "exit")\' | tail -400'], { encoding: 'utf8', maxBuffer: 3e7, timeout: 240000 })); } catch (e) { console.log('  cihaz günlüğü alınamadı: ' + String(e.message).slice(0, 160)); }
     try { sim('shutdown', d.udid); } catch (e) {}
   }
   console.log('SONUÇ ' + pass + ' geçti, ' + fail + ' kaldı'); process.exit(fail ? 1 : 0);

@@ -1,6 +1,7 @@
 # `npx cap add ios` ile üretilen Xcode projesine oyunun kendi dosyalarını ekler (v10.28). Mac'te, patch-native.sh ios içinden çalışır (CocoaPods'un getirdiği xcodeproj ile).
 #   ruby ios-proje.rb          → DonguEkran.swift (ana ekran), PrivacyInfo.xcprivacy (gizlilik bildirimi), diller (tr, en)
-#   ruby ios-proje.rb test     → ayrıca DonguTests hedefi (mobile/ios-test): App Store satın alması Apple'ın deneme ortamında (StoreKitTest) sınanır; mağaza paketine girmez
+#   ruby ios-proje.rb test     → ayrıca iki deneme hedefi (mağaza paketine girmez): DonguTests (App Store satın alması Apple'ın deneme ortamında, StoreKitTest) ve
+#                                DonguDokunma (gerçek parmak hareketiyle oyun: klavye, bağlantı, sürükleme; mobile/ios-test/dokunma)
 require 'xcodeproj'
 require 'fileutils'
 kok = __dir__
@@ -35,8 +36,26 @@ if ARGV[0] == 'test' && proje.targets.none? { |t| t.name == 'DonguTests' }
     s['TARGETED_DEVICE_FAMILY'] = '1,2'
     s['LD_RUNPATH_SEARCH_PATHS'] = ['$(inherited)', '@executable_path/Frameworks', '@loader_path/Frameworks']
   end
+  dd = File.join(kok, 'ios/App/DonguDokunma')
+  FileUtils.mkdir_p(dd)
+  FileUtils.cp(File.join(kok, 'ios-test/dokunma/DonguDokunma.swift'), dd)
+  u = proje.new_target(:ui_test_bundle, 'DonguDokunma', :ios, '17.0', nil, :swift)
+  ug = proje.main_group.new_group('DonguDokunma', 'DonguDokunma')
+  u.add_file_references([ug.new_file('DonguDokunma.swift')])
+  u.add_dependency(app)
+  u.build_configurations.each do |c|
+    s = c.build_settings
+    s['TEST_TARGET_NAME'] = 'App'
+    s['PRODUCT_BUNDLE_IDENTIFIER'] = 'app.dongu.okey.dokunma'
+    s['PRODUCT_NAME'] = 'DonguDokunma'
+    s['GENERATE_INFOPLIST_FILE'] = 'YES'
+    s['SWIFT_VERSION'] = '5.0'
+    s['TARGETED_DEVICE_FAMILY'] = '1,2'
+    s['LD_RUNPATH_SEARCH_PATHS'] = ['$(inherited)', '@executable_path/Frameworks', '@loader_path/Frameworks']
+  end
   sema = Xcodeproj::XCScheme.new
   sema.configure_with_targets(app, t)
+  sema.add_test_target(u)
   sema.save_as(yol, 'App', true)
 end
 proje.save

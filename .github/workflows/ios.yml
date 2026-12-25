@@ -21,11 +21,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { cihaz: 'iPhone 17 Pro', ad: 'iphone-17-pro', magaza: true }
-          - { cihaz: 'iPhone 17 Pro Max', ad: 'iphone-17-pro-max' }
-          - { cihaz: 'iPhone 16e', ad: 'iphone-16e' }
-          - { cihaz: 'iPad Pro 13-inch (M5)', ad: 'ipad-pro-13' }
-          - { cihaz: 'iPad mini (A17 Pro)', ad: 'ipad-mini' }
+          - { cihaz: 'iPhone 17 Pro', ad: 'magaza', is: 'magaza' }       # App Store satın alması (Apple'ın deneme mağazası)
+          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma', is: 'dokunma' }     # gerçek parmak hareketiyle oyun
+          - { cihaz: 'iPhone 17 Pro Max', ad: 'iphone-17-pro-max', is: 'gezi' }
+          - { cihaz: 'iPhone 16e', ad: 'iphone-16e', is: 'gezi' }
+          - { cihaz: 'iPad Pro 13-inch (M5)', ad: 'ipad-pro-13', is: 'gezi' }
+          - { cihaz: 'iPad mini (A17 Pro)', ad: 'ipad-mini', is: 'gezi' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -53,36 +54,53 @@ jobs:
           set -o pipefail; xcodebuild build-for-testing -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/derleme.log" | grep -E 'error:|warning: .*Dongu|DonguStorePlugin.swift:[0-9]+|DonguEkran|BUILD|TEST BUILD' | tail -60
       - name: App Store satın alması (Apple'ın deneme mağazası)
         id: magaza
-        if: matrix.magaza
+        if: matrix.is == 'magaza'
         continue-on-error: true
         working-directory: mobile/ios/App
         run: |
-          set -o pipefail; xcodebuild test-without-building -workspace App.xcworkspace -scheme App -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/magaza-testi.log" | grep -E 'Test Case|error:|DENEME|Executed|TEST ' | tail -80
-      - name: Sanal cihazda gezinti
-        id: gezi
-        continue-on-error: true
-        timeout-minutes: 25
-        env: { GH_TOKEN: "${{ github.token }}" }
+          set -o pipefail; xcodebuild test-without-building -only-testing:DonguTests -parallel-testing-enabled NO -workspace App.xcworkspace -scheme App -configuration Debug -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/magaza-testi.log" | grep -E 'Test Case|error:|DENEME|Executed|TEST ' | tail -80
+      - name: Yerel oyun sunucusu
+        if: matrix.is != 'magaza'
         run: |
-          set -o pipefail
-          gh release view ios-deneme >/dev/null 2>&1 || gh release create ios-deneme --prerelease --target "${{ github.sha }}" --title "iPhone denemesi (geçici)" --notes "Sanal iPhone ve iPad denemesinin ekran görüntüleri. Geçicidir; iş bitince silinir." || true
-          (while sleep 60; do { date; tail -40 out/gezinti.log; ps -Ao pcpu,rss,comm -r | head -8; vm_stat | head -6; } > "out/canli-${{ matrix.ad }}.txt" 2>&1; gh release upload ios-deneme "out/canli-${{ matrix.ad }}.txt" --clobber >/dev/null 2>&1 || true; done) &
           mkdir -p "$RUNNER_TEMP/srv" && cp *.js package.json *.zip "$RUNNER_TEMP/srv/" && (cd "$RUNNER_TEMP/srv" && npm install --omit=dev --no-audit --no-fund 2>&1 | tail -2)
           (cd "$RUNNER_TEMP/srv" && PORT=8787 ADMIN_KEY=deneme IAP_SANDBOX_OK=1 nohup node server.js 2>&1 | while IFS= read -r x; do echo "$(date +%H:%M:%S) $x"; done > "$GITHUB_WORKSPACE/out/sunucu.log" &)
-          for i in $(seq 1 60); do curl -sf http://localhost:8787/durum >/dev/null && break; sleep 2; done; curl -s http://localhost:8787/durum | head -c 300; echo
+          for i in $(seq 1 60); do curl -sf http://localhost:8787/durum >/dev/null && break; sleep 2; done; curl -s http://localhost:8787/durum | head -c 200; echo
+      - name: Sanal cihazda gezinti
+        id: gezi
+        if: matrix.is == 'gezi'
+        continue-on-error: true
+        timeout-minutes: 28
+        run: |
+          set -o pipefail
           node mobile/ios-test/surucu.js "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" out "${{ matrix.cihaz }}" 2>&1 | tee out/gezinti.log
+      - name: Parmakla oyun (dokunma, sürükleme, klavye)
+        id: dokunma
+        if: matrix.is == 'dokunma'
+        continue-on-error: true
+        timeout-minutes: 28
+        run: |
+          set -o pipefail
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          (nohup node mobile/ios-test/kopru.js out/dokunma > out/kopru.log 2>&1 &); sleep 2
+          cd mobile/ios/App && xcodebuild test-without-building -only-testing:DonguDokunma -parallel-testing-enabled NO -workspace App.xcworkspace -scheme App -configuration Debug -destination 'platform=iOS Simulator,name=${{ matrix.cihaz }}' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/dokunma.log" | grep -E 'PASS dokunma|FAIL dokunma|Test Case|error:|Executed|TEST ' | tail -80
+      - name: Çökme kayıtları
+        if: always()
+        run: |
+          mkdir -p out/cokme && cp -R ~/Library/Logs/DiagnosticReports/* out/cokme/ 2>/dev/null || true; ls -la out/cokme | tail -20
+          for f in $(ls out/cokme/*.ips 2>/dev/null | head -6); do echo "--- $f"; head -c 1500 "$f"; echo; done
       - name: Görüntüleri küçült ve ios-deneme sayfasına koy
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p kucuk && find out -name '*.png' | while read -r f; do o="kucuk/$(basename "$(dirname "$f")")__$(basename "$f" .png).jpg"; sips -s format jpeg -s formatOptions 82 "$f" --out "$o" >/dev/null 2>&1 || true; done
-          cp out/*.log kucuk/ 2>/dev/null || true; (cd kucuk && zip -q -r "../ios-deneme-${{ matrix.ad }}.zip" .); ls -la ios-deneme-*.zip
+          cp out/*.log out/*.txt kucuk/ 2>/dev/null || true; cp out/cokme/*.ips kucuk/ 2>/dev/null || true; (cd kucuk && zip -q -r "../ios-deneme-${{ matrix.ad }}.zip" .); ls -la ios-deneme-*.zip
+          gh release view ios-deneme >/dev/null 2>&1 || gh release create ios-deneme --prerelease --target "${{ github.sha }}" --title "iPhone denemesi (geçici)" --notes "Sanal iPhone ve iPad denemesinin ekran görüntüleri. Geçicidir; iş bitince silinir." || true
           for i in 1 2 3; do gh release upload ios-deneme "ios-deneme-${{ matrix.ad }}.zip" --clobber && break; sleep 6; done
       - name: Denemenin sonucu
         if: always()
         run: |
-          [ -f out/magaza-testi.log ] && grep -E 'Test Case.*(passed|failed)|Executed' out/magaza-testi.log | tail -20; grep -E '^FAIL|^SONUÇ' out/gezinti.log || true
-          [ "${{ steps.magaza.outcome }}" != failure ] && [ "${{ steps.gezi.outcome }}" = success ]
+          [ -f out/magaza-testi.log ] && grep -E 'Test Case.*(passed|failed)|Executed' out/magaza-testi.log | tail -20; grep -E '^FAIL|^SONUÇ' out/gezinti.log 2>/dev/null || true; grep -E '(PASS|FAIL) dokunma' out/kopru.log 2>/dev/null || true
+          [ "${{ steps.magaza.outcome }}" != failure ] && [ "${{ steps.gezi.outcome }}" != failure ] && [ "${{ steps.dokunma.outcome }}" != failure ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "ios-deneme-${{ github.run_number }}-${{ matrix.ad }}", path: out/, retention-days: 14 }

@@ -4,6 +4,7 @@
   window.addEventListener('error', function (e) { G.push('hata: ' + (e.message || '') + ' ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '')); });
   window.addEventListener('unhandledrejection', function (e) { G.push('yakalanmayan: ' + String(e.reason && (e.reason.message || e.reason))); });
   window.__BILDIRIM = []; new MutationObserver(function (l) { l.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, function (n) { if (n.classList && n.classList.contains('toast')) window.__BILDIRIM.push(n.textContent); }); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  fetch(B + '/basla', { method: 'POST', body: location.href }).catch(function () {}); // sayfa kaç kez açıldı: içerik süreci düşerse Capacitor sayfayı yeniler
   function tur() {
     fetch(B + '/al').then(function (r) { return r.json(); }).then(async function (k) {
       if (!k || !k.id) { setTimeout(tur, 200); return; }
