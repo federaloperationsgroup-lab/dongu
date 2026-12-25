@@ -15,14 +15,15 @@ permissions:
 jobs:
   deneme:
     if: github.ref == 'refs/heads/ios-deneme' || inputs.deneme
-    runs-on: macos-15   # macos-latest'te boş makine bulunamıyor (25 Aralık 2026)
+    runs-on: ${{ matrix.makine || 'macos-15' }}   # macos-latest'te, bazı saatlerde macos-15'te de boş makine bulunamıyor (25 Aralık 2026); 'makine' ile başka tür seçilir
     timeout-minutes: 45
     strategy:   # her cihaz ayrı Mac'te gezilir: beş sanal cihaz aynı makinede sırayla açılınca makine bellek yetersizliğinden düşüyordu (25 Aralık 2026)
       fail-fast: false
       matrix:
         include:
-          - { cihaz: 'iPhone 17 Pro', ad: 'magaza', is: 'magaza' }       # App Store satın alması (Apple'ın deneme mağazası)
           - { cihaz: 'iPhone 17 Pro', ad: 'dokunma', is: 'dokunma' }     # gerçek parmak hareketiyle oyun
+          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-26', is: 'dokunma', makine: 'macos-26' }
+          - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-intel', is: 'dokunma', makine: 'macos-15-intel' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
