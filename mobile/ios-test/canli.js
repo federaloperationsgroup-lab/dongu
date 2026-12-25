@@ -1,7 +1,7 @@
 // Apple'ın inceleme ekibinin izleyeceği yol (GitHub'daki yurt dışı Mac'te): node canli.js <App.app> <çıktı klasörü> "iPhone 17 Pro Max"
 // Paket mağazadakiyle aynı ayarlarla derlenir: oyun CANLI sunucuya (https://dongu.app) bağlanır, telefon İngilizcedir. Misafir hesabı açılır, bot masası oynanır;
 // sonunda hesap oyunun kendi "Hesabımı sil" penceresinden silinir. Hızlı Katıl'a basılmaz (gerçek oyuncunun masasına oturulmaz). Oyuncu kimliği yazdırılmaz.
-const http = require('http'), fs = require('fs'), path = require('path'); const { execFileSync } = require('child_process');
+const http = require('http'), fs = require('fs'), path = require('path'); const { execFileSync, spawn } = require('child_process');
 const [, , APP, OUT, AD] = process.argv; const BUNDLE = 'app.dongu.okey';
 const q = [], wait = {}; let seq = 0, acilis = 0;
 http.createServer((req, res) => {
@@ -41,7 +41,13 @@ const kart = () => js("var c = document.querySelector('#overlay .card') || docum
     await js("DonguApp.overlay(null); AO.showStore('altin')"); await sleep(6000); shot('05-magaza'); const m = await kart(); console.log('  mağaza: ' + m); ok(/[\$₺]\s?\d|\d\s?(TL|USD)/.test(m), "mağaza fiyatları Apple'dan geldi");
     await js("DonguApp.overlay(null); AO.showLobby(); AO.tables(AO.rooms[0])"); await sleep(2500); shot('06-masalar'); console.log('  masalar: ' + (await kart()));
     await js("document.querySelector('.tcard.bot').click()"); ok(await until("document.querySelector('#btnStart')", 30000), 'bot masası'); await sleep(1500); shot('07-gorev');
-    await js("document.querySelector('#btnStart').click()"); await sleep(4500); shot('08-masa');
+    // 25 Aralık 2026: masa açılırken bir kez bütünüyle beyaz görüntü alındı (iPad'in siyah kenarları da beyazdı) → bu bölüm videoya çekilir, sayfanın takılması ve süreçler ölçülür
+    const sur = () => { try { return execFileSync('sh', ['-c', "ps -Ao pid,rss,comm | grep -E 'WebContent|WebKit.GPU|App.app/App$|SimRenderServer|backboardd' | grep -v grep | awk '{n=split($0,a,\"/\"); printf \"%s:%d MB:%s | \", $1, $2/1024, a[n]}'"], { encoding: 'utf8' }); } catch (e) { return ''; } };
+    console.log('  süreçler önce: ' + sur()); await js("window.__NB = []; var son = performance.now(), t0 = son; setInterval(function () { var n = performance.now(), g = n - son; son = n; if (g > 700) window.__NB.push(((n - t0) / 1000).toFixed(1) + ' sn: ' + Math.round(g) + ' ms'); }, 100); return 1");
+    const vid = spawn('xcrun', ['simctl', 'io', d.udid, 'recordVideo', '--codec=h264', '--force', path.join(dir, 'masa.mp4')], { stdio: 'ignore' }); await sleep(4000);
+    await js("document.querySelector('#btnStart').click()"); await sleep(4500); shot('08-masa'); await sleep(6000); shot('08b-masa'); await sleep(6000); shot('08c-masa');
+    console.log('  süreçler sonra: ' + sur()); try { console.log('  sayfa takılmaları: ' + ((await js('return window.__NB', 60000)).join(' · ') || 'yok')); } catch (e) { console.log('  sayfa 60 sn cevap vermedi'); } vid.kill('SIGINT'); await sleep(5000);
+    try { fs.writeFileSync(path.join(OUT, 'masa-gunluk.txt'), execFileSync('sh', ['-c', 'xcrun simctl spawn ' + d.udid + ' log show --last 2m --style compact --predicate \'(messageType == error OR messageType == fault) AND (process BEGINSWITH "com.apple.WebKit" OR process == "App" OR process == "backboardd" OR process == "SpringBoard" OR process == "runningboardd")\' | tail -600'], { encoding: 'utf8', maxBuffer: 4e7, timeout: 200000 })); } catch (e) { console.log('  cihaz günlüğü alınamadı'); }
     for (let k = 0; k < 8; k++) { await js("var g = AO.state(); if (g && g.cp === 0) { if (g.phase === 'pickup') { var d = document.querySelector('#btnDraw'); d && !d.disabled && d.click(); } else if (g.phase === 'play') { var h = g.players[0].hand; if (window.AO.discard) AO.discard(h[h.length - 1].id); } } return 1"); await sleep(1500); }
     shot('09-masa-sonra'); ok(await js("return !!(AO.state() && AO.state().players && AO.state().players[0].hand.length >= 13)"), 'el oynanıyor');
     const g = await js('return window.__GUNLUK'); ok(g.length === 0, 'sayfa hatası yok', g.slice(0, 5).join(' | ')); ok(acilis === 1, 'sayfa düşmedi', acilis + ' açılış');
