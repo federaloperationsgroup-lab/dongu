@@ -1,7 +1,8 @@
 name: Yurt dışından erişim (Döngü)
 # Apple ve Google'ın inceleme ekipleri yurt dışından bağlanır. Bu iş, GitHub'ın yurt dışındaki makinesinden canlı oyuna ve mağazaya yazılan adreslere bakar.
-# Hesap açmaz, oyuna girmez, sunucu adresi yazdırmaz. Yalnız ios-deneme dalında.
+# Hesap açmaz, oyuna girmez, sunucu adresi yazdırmaz. ios-deneme dalında bu dosya değişince ya da elle çalışır.
 on:
+  workflow_dispatch:
   push:
     branches: [ios-deneme]
     paths: ['.github/workflows/erisim.yml']
@@ -39,4 +40,7 @@ jobs:
           node --version; node /tmp/ws.mjs
       - name: Sertifika
         if: always()
-        run: echo | openssl s_client -connect dongu.app:443 -servername dongu.app 2>/dev/null | openssl x509 -noout -issuer -enddate; echo | openssl s_client -connect dongu.app:443 -servername dongu.app -tls1_2 2>/dev/null | grep -E 'Protocol|Cipher' | head -3
+        run: |
+          echo | openssl s_client -connect dongu.app:443 -servername dongu.app -showcerts 2>/dev/null | grep -E '^ *[0-9] s:|^ *i:|a:PKEY|Verify return code'   # eski telefonların tanıdığı köke (ISRG Root X1) kadar uzanmalı
+          echo | openssl s_client -connect dongu.app:443 -servername dongu.app 2>/dev/null | openssl x509 -noout -issuer -enddate
+          echo | openssl s_client -connect dongu.app:443 -servername dongu.app -tls1_2 2>/dev/null | grep -E 'Protocol|Cipher' | head -3

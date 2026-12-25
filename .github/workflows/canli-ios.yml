@@ -1,0 +1,57 @@
+name: iPhone denemesi, canlı sunucu (Döngü)
+# Apple'ın inceleme ekibinin göreceği yol: mağazaya giden paketin ayarları (sunucu https://dongu.app, şifresiz bağlantı yasak), İngilizce telefon, yurt dışındaki Mac.
+# Oyuna misafir girer, bot masası açar, sonunda hesabını oyunun kendi düğmesiyle siler (mobile/ios-test/canli.js). Mağazaya bir şey yüklemez.
+# ios-deneme dalında bu dosya ya da canli.js değişince, ya da elle çalışır; main'e gönderimde kendiliğinden çalışmaz.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-deneme]
+    paths: ['.github/workflows/canli-ios.yml', 'mobile/ios-test/canli.js']
+permissions:
+  contents: write
+jobs:
+  canli:
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cihaz: 'iPhone 17 Pro Max', ad: 'canli-iphone' }
+          - { cihaz: 'iPad Air 11-inch', ad: 'canli-ipad' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Xcode 26
+        run: ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; xcodebuild -version
+      - name: Mağaza paketinin aynısı (yalnız deneme kanalı eklenir)
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund && sh optional-plugins.sh
+          sh prepare-www.sh
+          cp ios-test/kanal.js www/kanal.js
+          python3 -c "p='www/index.html';s=open(p,encoding='utf-8').read();s=s.replace('<script','<script src=\"kanal.js\"></script><script',1);open(p,'w',encoding='utf-8').write(s)"
+          npx cap add ios --packagemanager CocoaPods
+          YAPI_NO=${{ github.run_number }} sh patch-native.sh ios
+          # yalnız aynı Mac'teki deneme betiğiyle (localhost) şifresiz konuşulur; dongu.app için Apple'ın şifreli bağlantı kuralı aynen geçerli kalır
+          plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' ios/App/App/Info.plist
+          npx @capacitor/assets generate --ios --iconBackgroundColor '#0f1430' --iconBackgroundColorDark '#0f1430' --splashBackgroundColor '#0f1430' --splashBackgroundColorDark '#0f1430'
+          npx cap sync ios; grep -c "localhost:8787" www/index.html && exit 1 || true
+      - name: Derle (sanal cihaz)
+        working-directory: mobile/ios/App
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          set -o pipefail; xcodebuild build -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/derleme.log" | grep -E 'error:|BUILD' | tail -30
+      - name: Canlı sunucuyla gezinti
+        timeout-minutes: 28
+        run: |
+          set -o pipefail
+          node mobile/ios-test/canli.js "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" out "${{ matrix.cihaz }}" 2>&1 | tee out/canli.log
+      - name: Görüntüleri küçült ve ios-deneme sayfasına koy
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p kucuk && find out -name '*.png' | while read -r f; do o="kucuk/$(basename "$(dirname "$f")")__$(basename "$f" .png).jpg"; sips -s format jpeg -s formatOptions 82 "$f" --out "$o" >/dev/null 2>&1 || true; done
+          cp out/*.log kucuk/ 2>/dev/null || true; (cd kucuk && zip -q -r "../ios-deneme-${{ matrix.ad }}.zip" .); ls -la ios-deneme-*.zip
+          for i in 1 2 3; do gh release upload ios-deneme "ios-deneme-${{ matrix.ad }}.zip" --clobber && break; sleep 6; done
