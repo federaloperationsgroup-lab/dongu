@@ -1,20 +1,36 @@
 name: iOS (Döngü)
-# v10.28: iki iş vardır.
+# v10.28: üç iş vardır.
 #   magaza: main'e her gönderimde (mobile/ ya da bu dosya değişince) ve elle: iPhone / iPad uygulaması derlenir, arşivlenir; Apple anahtarları depo ayarlarında
 #           tanımlıysa imzalanıp App Store Connect'e yüklenir (incelemeye göndermez; onu ekip yapar). Anahtar yoksa derleme denetlenir, yükleme atlanır.
 #   deneme: ios-deneme dalında ve elle ("deneme" kutusu): oyun GitHub'daki Mac'te sanal iPhone ve iPad'de gezilir, App Store satın alması Apple'ın deneme mağazasında sınanır.
+#   anahtar: yalnız Apple anahtarlarını sınar (birkaç saniye, Mac istemez): elle ("anahtar" kutusu) ya da ios-deneme dalında iletide [anahtar] geçince.
+# ios-deneme dalında iletiye yazılan sözcükler: [arsiv] mağaza işi de çalışır · [yalniz] sanal cihaz denemesi çalışmaz · [anahtar] yalnız anahtar sınanır
 on:
   workflow_dispatch:
     inputs:
       deneme: { description: 'Sanal iPhone denemesini de çalıştır', type: boolean, default: false }
+      anahtar: { description: 'Yalnız Apple anahtarlarını sına', type: boolean, default: false }
   push:
     branches: [main, ios-deneme]
     paths: ['mobile/**', '.github/workflows/ios.yml']
 permissions:
   contents: write
 jobs:
+  anahtar:
+    if: inputs.anahtar || (github.ref == 'refs/heads/ios-deneme' && contains(github.event.head_commit.message, '[anahtar]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Apple anahtarlarını sına
+        env: { P8: "${{ secrets.APPLE_KEY_P8 }}", KID: "${{ secrets.APPLE_KEY_ID }}", ISS: "${{ secrets.APPLE_ISSUER_ID }}", TEAM: "${{ secrets.APPLE_TEAM_ID }}" }
+        run: |
+          for a in P8:APPLE_KEY_P8 KID:APPLE_KEY_ID ISS:APPLE_ISSUER_ID; do v=$(printenv "${a%%:*}" || true); [ -n "$v" ] && echo "${a#*:} tanımlı" || { echo "::error::${a#*:} tanımlı değil"; e=1; }; done; [ -z "${e:-}" ]
+          sh mobile/ios-yukle.sh --sina
   deneme:
-    if: github.ref == 'refs/heads/ios-deneme' || inputs.deneme
+    if: (github.ref == 'refs/heads/ios-deneme' && !contains(github.event.head_commit.message, '[anahtar]') && !contains(github.event.head_commit.message, '[yalniz]')) || inputs.deneme
     runs-on: ${{ matrix.makine || 'macos-15' }}   # macos-latest'te, bazı saatlerde macos-15'te de boş makine bulunamıyor (25 Aralık 2026); 'makine' ile başka tür seçilir
     timeout-minutes: 45
     strategy:   # her cihaz ayrı Mac'te gezilir: beş sanal cihaz aynı makinede sırayla açılınca makine bellek yetersizliğinden düşüyordu (25 Aralık 2026)
@@ -24,6 +40,8 @@ jobs:
           - { cihaz: 'iPhone 17 Pro', ad: 'dokunma', is: 'dokunma' }     # gerçek parmak hareketiyle oyun
           - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-26', is: 'dokunma', makine: 'macos-26' }
           - { cihaz: 'iPhone 17 Pro', ad: 'dokunma-intel', is: 'dokunma', makine: 'macos-15-intel' }
+          - { cihaz: 'iPhone 16e', ad: 'iphone-16e', is: 'gezi' }
+          - { cihaz: 'iPad mini (A17 Pro)', ad: 'ipad-mini', is: 'gezi' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -102,13 +120,21 @@ jobs:
         if: always()
         with: { name: "ios-deneme-${{ github.run_number }}-${{ matrix.ad }}", path: out/, retention-days: 14 }
   magaza:
-    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/ios-deneme' && contains(github.event.head_commit.message, '[arsiv]'))
+    if: (github.ref == 'refs/heads/main' && !inputs.anahtar) || (github.ref == 'refs/heads/ios-deneme' && contains(github.event.head_commit.message, '[arsiv]'))
     runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: '22' }
+      - name: Apple anahtarları tanımlı mı, geçerli mi (derlemeden önce)
+        id: anahtar
+        env: { P8: "${{ secrets.APPLE_KEY_P8 }}", KID: "${{ secrets.APPLE_KEY_ID }}", ISS: "${{ secrets.APPLE_ISSUER_ID }}", TEAM: "${{ secrets.APPLE_TEAM_ID }}" }
+        run: |
+          eksik=""; [ -n "$P8" ] || eksik="$eksik APPLE_KEY_P8"; [ -n "$KID" ] || eksik="$eksik APPLE_KEY_ID"; [ -n "$ISS" ] || eksik="$eksik APPLE_ISSUER_ID"
+          if [ -n "$eksik" ]; then echo "var=hayir" >> "$GITHUB_OUTPUT"; echo "::notice::App Store'a yükleme atlandı. Eksik gizli ayar:$eksik"; exit 0; fi
+          sh mobile/ios-yukle.sh --sina
+          echo "var=evet" >> "$GITHUB_OUTPUT"
       - name: Xcode 26 (App Store en az iOS 26 SDK ister)
         run: ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; xcodebuild -version
       - name: iPhone projesi (mobile/README.md)
@@ -129,12 +155,6 @@ jobs:
         run: |
           python3 -I mobile/ios-paket-bilgisi.py "$RUNNER_TEMP/Dongu.xcarchive" --beklenen-surum "$(cat mobile/version.txt)" | tee out/ios-paket-bilgisi.txt
           exit "${PIPESTATUS[0]}"
-      - name: Apple anahtarları tanımlı mı
-        id: anahtar
-        env: { P8: "${{ secrets.APPLE_KEY_P8 }}", KID: "${{ secrets.APPLE_KEY_ID }}", ISS: "${{ secrets.APPLE_ISSUER_ID }}", TEAM: "${{ secrets.APPLE_TEAM_ID }}" }
-        run: |
-          eksik=""; [ -n "$P8" ] || eksik="$eksik APPLE_KEY_P8"; [ -n "$KID" ] || eksik="$eksik APPLE_KEY_ID"; [ -n "$ISS" ] || eksik="$eksik APPLE_ISSUER_ID"; [ -n "$TEAM" ] || eksik="$eksik APPLE_TEAM_ID"
-          if [ -z "$eksik" ]; then echo "var=evet" >> "$GITHUB_OUTPUT"; echo "Dört anahtar da tanımlı."; else echo "var=hayir" >> "$GITHUB_OUTPUT"; echo "::notice::App Store'a yükleme atlandı. Eksik gizli ayar:$eksik"; fi
       - name: İmzala ve App Store Connect'e yükle
         if: steps.anahtar.outputs.var == 'evet'
         env: { P8: "${{ secrets.APPLE_KEY_P8 }}", KID: "${{ secrets.APPLE_KEY_ID }}", ISS: "${{ secrets.APPLE_ISSUER_ID }}", TEAM: "${{ secrets.APPLE_TEAM_ID }}" }

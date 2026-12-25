@@ -40,7 +40,7 @@ Mağaza paketi GitHub'daki Mac'te üretilir (`macos-15`, Xcode 26; App Store en 
 **`magaza` işi** — `main`'e gönderimde (`mobile/**` ya da iş akışı değişince) ve elle:
 1. `npx cap add ios` → `patch-native.sh ios` (yatay kilit, tam ekran, tr / en, `ITSAppUsesNonExemptEncryption=false`, sürüm ve yapı numarası `1028.<derleme no>`, `SceneDelegate` → `DonguEkran`) → `ios-proje.rb` (bizim Swift dosyası ve `PrivacyInfo.xcprivacy` projeye eklenir).
 2. İmzasız arşiv. `ios-paket-bilgisi.py` arşivin içini okur: paket adı, sürüm, yapı numarası, iPhone + iPad, yalnız yatay, diller, SDK, izin metni ve reklam yazılımı yok, gizlilik bildirimi var. Biri uymazsa iş kırılır, hiçbir şey yüklenmez.
-3. Dört gizli ayar tanımlıysa `ios-yukle.sh` arşivi imzalar ve App Store Connect'e yükler; değilse adım atlanır. **İncelemeye göndermez; onu ekip yapar.**
+3. Üç gizli ayar tanımlıysa `ios-yukle.sh` arşivi imzalar ve App Store Connect'e yükler; değilse adım atlanır. **İncelemeye göndermez; onu ekip yapar.**
 
 Gizli ayarlar (Settings → Secrets and variables → Actions; değerleri ekip girer, sohbete ve depoya yazılmaz):
 
@@ -49,11 +49,12 @@ Gizli ayarlar (Settings → Secrets and variables → Actions; değerleri ekip g
 | `APPLE_KEY_P8` | App Store Connect API anahtar dosyasının (`.p8`) içindeki metnin tamamı. Dosya Apple'dan yalnız bir kez indirilir |
 | `APPLE_KEY_ID` | anahtarın kimliği (Key ID, 10 harf / rakam) |
 | `APPLE_ISSUER_ID` | yayıncı kimliği (Issuer ID) |
-| `APPLE_TEAM_ID` | takım kimliği (Team ID, 10 harf / rakam) |
+
+Takım kimliği (Team ID) girilmez: `apple-anahtar.mjs` onu aynı anahtarla Apple'dan öğrenir. Apple vermezse `APPLE_TEAM_ID` adıyla elle girilebilir. Anahtarlar derlemeden önce sınanır (`ios-yukle.sh --sina`); yanlış anahtar ne yapılacağını yazarak işi hemen durdurur. Yalnız sınamak için: iş akışını elle "anahtar" kutusuyla çalıştır ya da `ios-deneme` dalına iletisinde `[anahtar]` geçen bir gönderim yap.
 
 Anahtar **Team Key** ve yetkisi **Admin** olmalı: imza sertifikasını Apple saklar (bulut imzası) ve buna yalnız Admin yetkili anahtar izin verir. Anahtar metni geçici klasörde durur, iş bitince silinir; günlükte kimlikler `***` olur.
 
-**`deneme` işi** — yalnız `ios-deneme` dalında ya da elle: oyun sanal iPhone 17 Pro, 17 Pro Max, 16e, iPad Pro 13" ve iPad mini'de gezilir (`ios-test/surucu.js`; sayfa ile Mac arasındaki köprü `ios-test/kanal.js`, mağaza paketine girmez). App Store satın alması Apple'ın deneme mağazasıyla sınanır (`ios-test/DonguStoreTests.swift`, ürünler `ios-test/Dongu.storekit`). Oyun aynı Mac'te açılan yerel sunucuya bağlanır; canlıya hesap açılmaz. Görüntüler ve günlükler geçici `ios-deneme` sayfasına konur. Derleme iletisinde `[arsiv]` geçerse `magaza` işi de çalışır.
+**`deneme` işi** — yalnız `ios-deneme` dalında ya da elle: oyun sanal iPhone 17 Pro, 17 Pro Max, 16e, iPad Pro 13" ve iPad mini'de gezilir (`ios-test/surucu.js`; sayfa ile Mac arasındaki köprü `ios-test/kanal.js`, mağaza paketine girmez). App Store satın alması Apple'ın deneme mağazasıyla sınanır (`ios-test/DonguStoreTests.swift`, ürünler `ios-test/Dongu.storekit`). Oyun aynı Mac'te açılan yerel sunucuya bağlanır; canlıya hesap açılmaz. Görüntüler ve günlükler geçici `ios-deneme` sayfasına konur. Derleme iletisinde `[arsiv]` geçerse `magaza` işi de çalışır; `[yalniz]` geçerse sanal cihazlar açılmaz.
 
 **iPhone'a özgü bilinenler:**
 - Sayfanın kökeni `capacitor://localhost`tur (http değil). Köken denetimi yapan her kod `NATIVE` durumunu da kabul etmelidir (v10.28'de canlı bağlantı bu yüzden hiç açılmıyordu).

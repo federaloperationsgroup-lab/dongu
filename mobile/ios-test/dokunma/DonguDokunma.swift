@@ -80,6 +80,7 @@ final class DonguDokunma: XCTestCase {
         await bolum("klavye") { // yazı kutusu görünür kalır, klavye kapanınca sayfa yerine döner
             if !(await bekle("document.querySelector('#rvCode')", 12)) { try await dokun("#gRecover") }
             await kontrol(await bekle("document.querySelector('#rvCode')", 12), "Hesabımı geri yükle penceresi")
+            let sahne0 = (try await sayfa("return Math.round(document.getElementById('stage').getBoundingClientRect().height)") as? NSNumber)?.intValue ?? 0
             try await dokun("#rvCode")
             let klavye = oyun.keyboards.firstMatch.waitForExistence(timeout: 15); await dur(1.2)
             for ad in ["Continue", "Sürdür", "Devam"] where oyun.buttons[ad].exists { oyun.buttons[ad].tap(); await dur(0.8) } // yeni cihazda klavyenin tanıtım kartı
@@ -90,6 +91,7 @@ final class DonguDokunma: XCTestCase {
             let yazi = try await sayfa("return document.querySelector('#rvCode').value.replace(/[^A-Z]/gi, '').toUpperCase()") as? String
             await kontrol(yazi == "ABCDEF", "klavyeyle yazılan kutuya geldi", yazi)
             await kontrol(await bekle("(function () { var r = document.querySelector('#rvCode').getBoundingClientRect(), v = visualViewport; return r.top >= v.offsetTop - 1 && r.bottom <= v.offsetTop + v.height + 1; })()", 4), "yazarken kutu klavyenin altında kalmıyor", try await sayfa(olcu))
+            await kontrol(await bekle("Math.abs(document.getElementById('stage').getBoundingClientRect().height - \(sahne0)) < 2", 4), "klavye açıkken sahne küçülmüyor", "önce \(sahne0)")
             await resim("d4-yazi")
             try await sayfa("document.activeElement && document.activeElement.blur()"); await dur(2.5)
             await resim("d5-klavye-kapali")
