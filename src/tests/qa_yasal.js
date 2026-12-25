@@ -1,7 +1,7 @@
-// Yasal metinler (v10.26, 2. sürüm): oyunun kendi sayfaları (web/yasal), şirket sitesi paketi (yasal/cikti/site-paketi), yeni metin onayı (2.0).
+// Yasal metinler (v10.28, 3. sürüm: App Store): oyunun kendi sayfaları (web/yasal), şirket sitesi paketi (yasal/cikti/site-paketi), yeni metin onayı (3.0).
 // Kapsam: sayfalar derleyicinin çıktısıyla aynı; doldurulmamış yer ve eski içerik yok; şirket bilgisi koddakiyle aynı; metindeki süreler koddaki sürelerle aynı;
 // metin oyundaki bütün veri işlemelerini anıyor (e-posta ile giriş, Google ile giriş, ebeveyn kilidi, bağlantı kaydı…); bağlantılar; telefonda taşma yok;
-// site paketi oyun sayfalarıyla aynı metni taşıyor; sunucu adresleri; ilk onay ve yeniden onay (1.1 → 2.0); İngilizce bağlantılar; hesap silme penceresi.
+// site paketi oyun sayfalarıyla aynı metni taşıyor; sunucu adresleri; ilk onay ve yeniden onay (2.0 → 3.0); İngilizce bağlantılar; hesap silme penceresi.
 // PORT 8798. Hukuki doğruluk bu testin konusu değildir: test, metnin kodla ve kendi içinde tutarlı olduğunu denetler.
 const L = require('./qa_lib.js'), S = require('./qa_srv.js'); const fs = require('fs'), path = require('path'), cp = require('child_process');
 const PORT = 8798, LOG = '/tmp/qa_yasal.srv.log', R = L.ROOT;
@@ -19,10 +19,10 @@ const PORT = 8798, LOG = '/tmp/qa_yasal.srv.log', R = L.ROOT;
   ok(/yasal sayfalar hazır/.test(built) && Object.keys(F).every((k) => rd(F[k]) === once[k]), 'yasal sayfalar derleyicinin çıktısıyla bayt bayt aynı (kaynak: yasal/kaynak + yasal/degisiklikler.py)', built.split('\n').slice(-2).join(' '));
   const H = {}, T = {}; Object.keys(F).forEach((k) => { H[k] = rd(F[k]); T[k] = text(main(H[k])); });
   const all = T.gizlilik + ' ' + T.kosullar + ' ' + T.silme;
-  const bad = [/\[[A-ZÇĞİÖŞÜ ]{3,}/, /<mark/, /YAYIN TARİHİ/, /ŞİRKET BİLGİSİ/, /\[bağlantı/, /Viroblast/i, /Render/, /Neon/, /RevenueCat/, /GDPR/, /AB\/AEA/, /Frankfurt/, /AVUKAT/, /taslak/i, /App Store/];
+  const bad = [/\[[A-ZÇĞİÖŞÜ ]{3,}/, /<mark/, /YAYIN TARİHİ/, /ŞİRKET BİLGİSİ/, /\[bağlantı/, /Viroblast/i, /Render/, /Neon/, /RevenueCat/, /GDPR/, /AB\/AEA/, /Frankfurt/, /AVUKAT/, /taslak/i];
   const hit = bad.filter((re) => Object.keys(H).some((k) => re.test(H[k]))).map(String);
   ok(hit.length === 0, 'sayfalarda doldurulmamış yer, eski sunucu / AB metni, taslak işareti ya da öteki oyunun adı yok', hit.join(' '));
-  ok(T.gizlilik.indexOf('Son güncelleme: ' + TARIH + ' (2. sürüm)') >= 0 && T.kosullar.indexOf('Yürürlük tarihi: ' + TARIH + ' (2. sürüm)') >= 0 && T.silme.indexOf('Son güncelleme: ' + TARIH + ' (2. sürüm)') >= 0 && /^\d{1,2} (Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık) 20\d\d$/.test(TARIH), 'üç sayfada tarih ve sürüm satırı (2. sürüm)', TARIH);
+  ok(T.gizlilik.indexOf('Son güncelleme: ' + TARIH + ' (3. sürüm)') >= 0 && T.kosullar.indexOf('Yürürlük tarihi: ' + TARIH + ' (3. sürüm)') >= 0 && T.silme.indexOf('Son güncelleme: ' + TARIH + ' (3. sürüm)') >= 0 && /^\d{1,2} (Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık) 20\d\d$/.test(TARIH), 'üç sayfada tarih ve sürüm satırı (3. sürüm)', TARIH);
   ok(Object.keys(T).every((k) => T[k].indexOf('Döngü Americano Okey') >= 0), 'üç metinde oyunun tam adı geçiyor (Döngü Americano Okey)');
   // şirket bilgisi: satın alma ekranında ve İletişim sayfasında kullanılan koddaki bilgiyle aynı (numaralar çıktıya yazılmaz)
   const SELLER = require(path.join(R, 'server', 'iap.js')).SELLER || {}; const digits = (x) => String(x || '').replace(/\D/g, '');
@@ -30,18 +30,25 @@ const PORT = 8798, LOG = '/tmp/qa_yasal.srv.log', R = L.ROOT;
   ok(SELLER.unvan && SELLER.mersis && SELLER.tel && co(T.gizlilik) && co(T.kosullar), 'şirket bilgisi (unvan, adres, MERSİS, telefon, e-posta) Gizlilik ve Koşullar metninde; koddaki satıcı bilgisiyle aynı');
 
   // ---- 2) metin, oyunun yaptığı her işlemeyi anıyor ----
-  const need = ['E-posta ile giriş (yalnızca kullanırsanız)', 'Google ile giriş (yalnızca kullanırsanız)', 'Ebeveyn kilidi (yalnızca kurarsanız)', 'Bağlantı (trafik) kaydı', 'Arkadaşlık ve özel mesajlar', 'Şikâyetler ve önlemler', 'Satın alma (Google Play üzerinden)',
+  const need = ['E-posta ile giriş (yalnızca kullanırsanız)', 'Google ile giriş (yalnızca kullanırsanız)', 'Ebeveyn kilidi (yalnızca kurarsanız)', 'Bağlantı (trafik) kaydı', 'Arkadaşlık ve özel mesajlar', 'Şikâyetler ve önlemler', 'Satın alma (Google Play üzerinden)', 'Satın alma (App Store üzerinden)', 'Apple\'a oyuncu kimliğiniz gönderilmez', 'Apple (Apple Distribution International Ltd. ve bağlı şirketleri): App Store', 'App Store (mağaza ve ödeme, iPhone ve iPad)', 'Google veya iCloud yedeğine alınmasına izin vermez', 'Geliştiricilerle Paylaş',
     'Yaş beyanı ve koşulların kabulü', 'Radore Veri Merkezi Hizmetleri A.Ş.', 'Google Workspace', 'standart sözleşme', 'KVKK\'nın 11. maddesindeki', 'Yurt dışına aktarım', 'Saklama süreleri', '18 yaşından küçükler', 'Verilerimi indir', 'Hesabımı sil',
     'oyuncu kimliğiniz gönderilmez', 'kullanmayız, kaydetmeyiz ve günlüklere yazmayız', 'tanıtım e-postası gönderilmez', 'anlık bildirim gönderilmez', 'reklam gösterilmez', 'oyun analizi yapılmaz',
     'satın alma kitaplığı Google\'ın yazılımıdır', 'şirketimiz bu kayıtlara erişmez', 'biyometrik veriniz (parmak izi, yüz) oyuna ve şirketimize ulaşmaz', 'konum, kamera, mikrofon, rehber, fotoğraf veya bildirim izni istemez']; // son dört: derlenmiş paketin incelenmesinden (v10.25 paketi; 24 Aralık)
   const miss = need.filter((s) => T.gizlilik.indexOf(s) < 0);
   ok(miss.length === 0, 'Gizlilik metni: giriş yolları, ebeveyn kilidi, bağlantı kaydı, alıcılar, yurt dışı, süreler, haklar, "olmayanlar", satın alma kitaplığının kayıtları ve izinler yerinde', miss.join(' | '));
-  const needK = ['18 yaşını doldurmuş', 'ebeveyn kilidi', 'bilgisayar oyuncuları', 'cayma hakkı bulunmaz', 'Mesafeli Sözleşmeler Yönetmeliği', 'kumar, bahis veya şans oyunu değildir', 'kurtarma kodu', 'e-posta adresinizi ya da Google hesabınızı bağlayabilir', 'Tüketici Hakem Heyeti', 'Türkçe metin esas alınır', '23. İLETİŞİM', 'geçici ya da kalıcı olarak kapatabiliriz'];
+  const needK = ['18 yaşını doldurmuş', 'ebeveyn kilidi', 'bilgisayar oyuncuları', 'cayma hakkı bulunmaz', 'Mesafeli Sözleşmeler Yönetmeliği', 'kumar, bahis veya şans oyunu değildir', 'kurtarma kodu', 'e-posta adresinizi ya da Google hesabınızı bağlayabilir', 'Tüketici Hakem Heyeti', 'Türkçe metin esas alınır', '23. İLETİŞİM', '24. APP STORE SÜRÜMÜ İÇİN EK HÜKÜMLER', 'Apple Distribution International Ltd.', 'reportaproblem.apple.com', 'yalnızca Android, iPhone ve iPad uygulamalarında yapılır', 'geçici ya da kalıcı olarak kapatabiliriz'];
   const missK = needK.filter((s) => T.kosullar.indexOf(s) < 0);
   ok(missK.length === 0 && (T.kosullar.match(/\b\d{1,2}\.\d{1,2}\. /g) || []).length > 100, 'Kullanım Koşulları: yaş, ebeveyn kilidi, bilgisayar oyuncuları, cayma, altın, giriş yolları, sohbetin kapatılabilmesi, uyuşmazlık; madde numaraları yerinde', missK.join(' | '));
-  const needS = ['Hesabımı sil', 'Evet, hesabımı sil', 'lobide alt şeritteki "Ayarlar"', 'e-posta ya da Google bağını kaldırmak', 'KVKK İLGİLİ KİŞİ BAŞVURU FORMU', '30 gün', 'Ebeveyn kilidi kuruluysa'];
+  const needS = ['Hesabımı sil', 'Google Play\'in veya App Store\'un bize ilettiği satış kayıtları', 'Apple hesabınızdaki App Store geçmişini', 'Evet, hesabımı sil', 'lobide alt şeritteki "Ayarlar"', 'e-posta ya da Google bağını kaldırmak', 'KVKK İLGİLİ KİŞİ BAŞVURU FORMU', '30 gün', 'Ebeveyn kilidi kuruluysa'];
   const missS = needS.filter((s) => T.silme.indexOf(s) < 0);
   ok(missS.length === 0, 'Veri Silme sayfası: oyun içinden silme adımları (bugünkü ekrana göre), bağ kaldırma, başvuru formu', missS.join(' | '));
+
+  // v10.28: App Store anlatımı kodla aynı mı? (Apple'a oyuncu kimliği verilmez, sunucu Apple'a istek atmaz, kayıtlar yedeğe girmez, Google ile giriş iPhone'da yok)
+  const sw = rd('mobile/plugins/dongu-store/ios/Sources/DonguStore/DonguStorePlugin.swift'), apj = rd('server/apple.js'), iapj = rd('server/iap.js'); const swK = sw.replace(/\/\/.*$/gm, '');
+  ok(!/appAccountToken/.test(swK) && /product\.purchase\(\)/.test(swK) && !/https?\.(request|get)|fetch\(/.test(apj) && /isExcludedFromBackup = true/.test(swK) && !/googleSignIn/.test(swK) && /store: 'APP_STORE'/.test(iapj),
+    'App Store: metindeki dört söz kodda da öyle (Apple\'a oyuncu kimliği gitmez; imza sunucuda denetlenir; kayıtlar iCloud yedeğine girmez; iPhone\'da Google ile giriş yok)');
+  const k24 = T.kosullar.slice(T.kosullar.indexOf('24. APP STORE SÜRÜMÜ')); ok(['24.2.', '24.3.', '24.4.', '24.5.', '24.6.', '24.7.', '24.8.', '24.9.', '24.10.', '24.11.'].every((n) => k24.indexOf(n) >= 0) && /üçüncü kişi yararlanıcı/.test(k24) && /bakım veya destek verme yükümlülüğü yoktur/.test(k24),
+    'Koşullar madde 24: Apple\'ın istediği on asgari hüküm yerinde');
 
   // ---- 3) metindeki süreler koddaki sürelerle aynı ----
   const soc = rd('server/social.js'), acc = rd('server/accounts.js'), yedek = rd('sunucu/bin/dongu-yedek'), kayit = rd('sunucu/bin/dongu-kayit'), kur = rd('sunucu/kur.sh');
@@ -62,8 +69,8 @@ const PORT = 8798, LOG = '/tmp/qa_yasal.srv.log', R = L.ROOT;
   const hrefs = (h) => Array.from(h.matchAll(/<a href="([^"]+)"/g)).map((m) => m[1]);
   const inMain = { gizlilik: hrefs(main(H.gizlilik)), kosullar: hrefs(main(H.kosullar)), silme: hrefs(main(H.silme)) };
   ok(inMain.kosullar.indexOf('/gizlilik') >= 0 && inMain.kosullar.indexOf('/hesap-silme') >= 0 && inMain.gizlilik.indexOf('/hesap-silme') >= 0 && inMain.silme.indexOf('/gizlilik') >= 0 && inMain.gizlilik.indexOf('https://policies.google.com/privacy?hl=tr') >= 0
-    && Object.keys(inMain).every((k) => inMain[k].every((u) => /^(\/gizlilik|\/kosullar|\/hesap-silme|mailto:info@orvundagames\.com|https:\/\/policies\.google\.com\/privacy\?hl=tr|https:\/\/orvundagames\.com\/)$/.test(u))),
-    'oyun sayfalarında metinler birbirine site içi adresle bağlanıyor; dış bağlantı yalnız Google\'ın gizlilik sayfası ve şirket sitesi', JSON.stringify(inMain).slice(0, 300));
+    && Object.keys(inMain).every((k) => inMain[k].every((u) => /^(\/gizlilik|\/kosullar|\/hesap-silme|mailto:info@orvundagames\.com|https:\/\/policies\.google\.com\/privacy\?hl=tr|https:\/\/www\.apple\.com\/legal\/privacy\/tr\/|https:\/\/orvundagames\.com\/)$/.test(u))),
+    'oyun sayfalarında metinler birbirine site içi adresle bağlanıyor; dış bağlantı yalnız Google\'ın ve Apple\'ın gizlilik sayfası ile şirket sitesi', JSON.stringify(inMain).slice(0, 300));
   const tables = (h) => (h.match(/<table>/g) || []).length, tdAll = (h) => (h.match(/<td/g) || []).length, tdLab = (h) => (h.match(/<td data-baslik="[^"]+">/g) || []).length;
   ok(tables(H.gizlilik) === 4 && tables(H.kosullar) === 2 && tables(H.silme) === 2 && Object.keys(H).every((k) => tdAll(H[k]) > 0 && tdAll(H[k]) === tdLab(H[k])) && !/<li>\s*<\/li>|<tr>\s*(<td[^>]*>\s*<\/td>\s*)+<\/tr>|<h2[^>]*>\s*<\/h2>/.test(H.gizlilik + H.kosullar + H.silme),
     'tablolar: Gizlilik 4, Koşullar 2, Veri Silme 2; her hücrede sütun adı; boş madde, satır ya da başlık yok', [tables(H.gizlilik), tables(H.kosullar), tables(H.silme)].join(','));
@@ -87,7 +94,7 @@ const PORT = 8798, LOG = '/tmp/qa_yasal.srv.log', R = L.ROOT;
   ok(['/gizlilik', '/kosullar', '/hesap-silme', '/veri-silme'].every((u) => get[u].status === 200 && /Döngü/.test(get[u].body)) && get['/veri-silme'].body === get['/hesap-silme'].body && get['/gizlilik'].body === H.gizlilik && get['/kosullar'].body === H.kosullar,
     'sunucu: /gizlilik, /kosullar, /hesap-silme 200 ve dosyalarla aynı; /veri-silme aynı sayfayı açıyor', Object.keys(get).map((u) => u + ' ' + get[u].status).join(' '));
   const gst = await S.guest(PORT, 'YasalTest'); const pl = gst && (gst.player || {});
-  ok(S.consent.v === '2.0' && pl.consentReq === '2.0' && pl.consent === '2.0' && /var CONSENT_V = '2\.0'/.test(rd('app.js')), 'onay sürümü oyunda ve sunucuda 2.0', JSON.stringify({ req: pl.consentReq, c: pl.consent }));
+  ok(S.consent.v === '3.0' && pl.consentReq === '3.0' && pl.consent === '3.0' && /var CONSENT_V = '3\.0'/.test(rd('app.js')), 'onay sürümü oyunda ve sunucuda 3.0', JSON.stringify({ req: pl.consentReq, c: pl.consent }));
 
   // ---- 7) oyun: ilk onay, yeniden onay, İngilizce bağlantılar, hesap silme penceresi ----
   const URL = 'http://127.0.0.1:' + PORT + '/';
@@ -99,15 +106,15 @@ const PORT = 8798, LOG = '/tmp/qa_yasal.srv.log', R = L.ROOT;
     'ilk giriş: onay ekranında yeni cümle ("gerekmez") ve iki metnin bağlantısı', st.t.slice(0, 160));
   await p.check('#cAdult'); await p.click('#cGo'); await p.waitForFunction(() => document.querySelector('.win') || document.querySelector('.lobby'), null, { timeout: 12000 });
   st = await p.evaluate(() => JSON.parse(localStorage.getItem('ao.consent') || 'null'));
-  ok(st && st.v === '2.0' && st.adult === true, 'onay 2.0 olarak kaydedildi');
-  // eski onay (1.1) ile gelen oyuncu: yeni metin onayı istenir
-  await p.evaluate(() => { localStorage.setItem('ao.consent', JSON.stringify({ v: '1.1', at: Date.now() - 86400000, adult: true })); const s = JSON.parse(localStorage.getItem('ao.settings') || '{}'); s.welcomed = true; s.tutorialDone = true; localStorage.setItem('ao.settings', JSON.stringify(s)); });
+  ok(st && st.v === '3.0' && st.adult === true, 'onay 3.0 olarak kaydedildi');
+  // eski onay (2.0) ile gelen oyuncu: yeni metin onayı istenir
+  await p.evaluate(() => { localStorage.setItem('ao.consent', JSON.stringify({ v: '2.0', at: Date.now() - 86400000, adult: true })); const s = JSON.parse(localStorage.getItem('ao.settings') || '{}'); s.welcomed = true; s.tutorialDone = true; localStorage.setItem('ao.settings', JSON.stringify(s)); });
   await p.reload(); await p.waitForSelector('#gGuest', { timeout: 15000 }); await p.waitForTimeout(400); await p.click('#gGuest'); await p.waitForSelector('#cAdult', { timeout: 6000 });
   st = await p.evaluate(() => ({ t: document.querySelector('#overlay .card').textContent, go: document.getElementById('cGo').disabled }));
-  ok(/Gizlilik Politikası ve Kullanım Koşulları güncellendi\. Devam etmek için yeni Kullanım Koşulları'nı kabul etmen gerekir\./.test(st.t) && st.go === true, 'eski onayı (1.1) olan oyuncuya girişte "metinler güncellendi" onayı çıkıyor; kutu işaretlenmeden düğme kapalı', st.t.slice(0, 140));
+  ok(/Gizlilik Politikası ve Kullanım Koşulları güncellendi\. Devam etmek için yeni Kullanım Koşulları'nı kabul etmen gerekir\./.test(st.t) && st.go === true, 'eski onayı (2.0) olan oyuncuya girişte "metinler güncellendi" onayı çıkıyor; kutu işaretlenmeden düğme kapalı', st.t.slice(0, 140));
   await p.check('#cAdult'); await p.click('#cGo'); await p.waitForSelector('.lobby', { timeout: 12000 });
   st = await p.evaluate(() => JSON.parse(localStorage.getItem('ao.consent') || 'null')); const me = await S.post(PORT, '/api/me', await p.evaluate(() => JSON.parse(localStorage.getItem('ao.auth'))));
-  ok(st && st.v === '2.0' && me.json && (me.json.player || me.json).consent === '2.0', 'yeniden onaydan sonra cihazda ve sunucuda 2.0', JSON.stringify({ c: st && st.v, s: me.json && (me.json.player || me.json).consent }));
+  ok(st && st.v === '3.0' && me.json && (me.json.player || me.json).consent === '3.0', 'yeniden onaydan sonra cihazda ve sunucuda 3.0', JSON.stringify({ c: st && st.v, s: me.json && (me.json.player || me.json).consent }));
   // hesap silme penceresi
   await p.waitForTimeout(1500); await p.evaluate(() => { const o = document.getElementById('overlay'); if (o && o.querySelector('#prLater')) o.querySelector('#prLater').click(); });
   await p.evaluate(() => { const b = document.getElementById('nav-ayar'); b && b.click(); }); await p.waitForSelector('#sDelete', { timeout: 6000 }); await p.evaluate(() => document.getElementById('sDelete').click()); await p.waitForSelector('#delYes', { timeout: 5000 });

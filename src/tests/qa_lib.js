@@ -4,11 +4,12 @@ const { chromium } = require('playwright'); const path = require('path');
 const ROOT = '/home/claude/okey';
 const TEST = 'file://' + path.resolve(ROOT + '/web/test.html');
 async function launch(opts) {
-  opts = opts || {};
+  opts = opts || {}; const E = process.env; if (E.QA_MOBIL) opts.mobile = true; // v10.28: mağaza görüntüleri gerçek telefon düzeninde çekilir (QA_MOBIL=1, QA_GUVENLI=sol,sağ,alt: iPhone'un güvenli alanı)
   const browser = await chromium.launch({ args: ['--allow-file-access-from-files', '--autoplay-policy=no-user-gesture-required'] });
-  const ctx = await browser.newContext(Object.assign({ viewport: { width: opts.w || 1366, height: opts.h || 768 }, deviceScaleFactor: opts.dpr || 1 }, opts.mobile ? { isMobile: true, hasTouch: true } : {}));
+  const ctx = await browser.newContext(Object.assign({ viewport: { width: opts.w || 1366, height: opts.h || 768 }, deviceScaleFactor: opts.dpr || 1 }, opts.mobile ? Object.assign({ isMobile: true, hasTouch: true }, E.QA_UA ? { userAgent: E.QA_UA } : {}) : {}));
   if (opts.lang) await ctx.addInitScript((l) => { try { localStorage.setItem('ao.lang', l); } catch (e) {} }, opts.lang);
-  const page = await ctx.newPage();
+  if (E.QA_IOS) await ctx.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const c = document.createElement('style'); c.textContent = '#nav-kiraathane{display:none!important}'; document.head.appendChild(c); })); // mağaza görüntüleri: iPhone uygulamasında bu düğme çizilmez (v10.28)
+  const page = await ctx.newPage(); if (E.QA_GUVENLI) { const [l, r, b] = E.QA_GUVENLI.split(',').map(Number); const c = await ctx.newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: l, right: r, bottom: b } }); }
   const errors = [], consoleErr = [], net = [];
   page.on('pageerror', (e) => errors.push(e.message + ' @ ' + (e.stack || '').split('\n').slice(1, 3).join(' | ')));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') consoleErr.push(m.type() + ': ' + m.text().slice(0, 200)); });
@@ -19,10 +20,10 @@ async function launch(opts) {
 // temiz başlangıç: onay verilmiş, ayarlar / gardırop isteğe bağlı
 async function fresh(page, url, settings, wardrobe) {
   await page.goto(url || TEST);
-  await page.evaluate(({ s, w }) => { const l = localStorage.getItem('ao.lang'); localStorage.clear(); if (l) localStorage.setItem('ao.lang', l); localStorage.setItem('ao.consent', JSON.stringify({ v: '2.0', at: Date.now(), adult: true })); if (s) localStorage.setItem('ao.settings', JSON.stringify(s)); if (w) localStorage.setItem('ao.wardrobe', JSON.stringify(w)); }, { s: settings || null, w: wardrobe || null });
+  await page.evaluate(({ s, w }) => { const l = localStorage.getItem('ao.lang'); localStorage.clear(); if (l) localStorage.setItem('ao.lang', l); localStorage.setItem('ao.consent', JSON.stringify({ v: '3.0', at: Date.now(), adult: true })); if (s) localStorage.setItem('ao.settings', JSON.stringify(s)); if (w) localStorage.setItem('ao.wardrobe', JSON.stringify(w)); }, { s: settings || null, w: wardrobe || null });
   await page.reload();
 }
-const FAST = { hints: false, speed: 'fast', sound: false, assist: true, claimTime: 3 };
+const FAST = { iosHinted: true, hints: false, speed: 'fast', sound: false, assist: true, claimTime: 3 };
 async function login(page) { await page.waitForSelector('#gGuest', { timeout: 15000 }); await page.click('#gGuest'); await page.waitForFunction(() => document.querySelector('.win') || document.querySelector('.lobby') || document.querySelector('#cAdult'), null, { timeout: 15000 }); }
 function tap(page, sel) { return page.evaluate((s) => { const el = document.querySelector(s); if (!el) return false; const r = el.getBoundingClientRect(); const o = { pointerId: 7, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, button: 0, isPrimary: true, pointerType: 'touch' }; el.dispatchEvent(new PointerEvent('pointerdown', o)); el.dispatchEvent(new PointerEvent('pointerup', o)); el.dispatchEvent(new MouseEvent('click', o)); return true; }, sel); }
 function state(page) { return page.evaluate(() => { const g = AO.state(); if (!g) return null; const me = g.players[0]; return { phase: g.phase, cp: g.cp, hand: g.hand, total: g.totalHands, turnNo: g.turnNo, finished: !!g.finished, n: me.hand.length, opened: !!me.opened, deck: g.deck.length, kafa: !g.task.req, history: g.history.length, online: !!g.online, prep: !!(AO.peek && AO.peek.prepUntil && Date.now() < AO.peek.prepUntil), claimant: g.claimQueue && g.claimQueue.length ? g.claimQueue[0] : null, claimTile: g.claimTile || null, totals: g.totals }; }); }

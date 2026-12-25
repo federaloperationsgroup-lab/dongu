@@ -30,6 +30,14 @@ const L = require('./qa_lib.js');
       const back = await L.ui(page); ok(!back.overlay && back.screen === 'lobby', id + ': kapatınca lobiye dönüş', JSON.stringify(back));
     }
   }
+  // v10.28 (25 Aralık): maçtan sonra lobide — bot maçı bellekte kalınca lobi "maçta" sanılıyordu (hesap silme kapalı, pencere kapatınca maç arkada sürüyordu)
+  const lobiGez = async (ad) => {
+    ok((await page.evaluate(() => AO.state())) === null, ad + ': lobide bellekte maç yok');
+    for (const [id, closer] of [['nav-lider', '#lgClose'], ['nav-bonus', '#qClose'], ['nav-magaza', '#sClose'], ['nav-ogren', '#thClose'], ['nav-bilgi', '#helpClose'], ['nav-ayar', '#helpClose'], ['lbProfile', '#pfClose']]) {
+      await page.click('#' + id); await page.waitForTimeout(350); const c = await page.$(closer); if (c) await page.click(closer); await page.waitForTimeout(400);
+      const r = await page.evaluate(() => ({ st: AO.app.state, lobi: !!document.querySelector('#lbPlay'), pen: !!document.querySelector('#overlay .card'), g: !!AO.state() })); ok(!!c && r.st === 'LOBBY' && r.lobi && !r.pen && !r.g, ad + ': ' + id + ' kapatınca lobide kalıyor, maç arkada sürmüyor', JSON.stringify(r));
+    }
+  };
   const soon = await page.evaluate(() => { const b = document.querySelector('.rcard.locked'); if (!b) return null; b.click(); return b.dataset.room; }); await page.waitForTimeout(400);
   const lockWin = await page.evaluate(() => ({ alock: !!document.querySelector('#overlay .alock'), h2: (document.querySelector('#overlay h2') || {}).textContent || '', rows: Array.from(document.querySelectorAll('#overlay .alrow span')).map((x) => x.textContent) }));
   ok(soon === 'sokak' && lockWin.alock && /Ara Sokak/.test(lockWin.h2) && lockWin.rows.length === 2, 'kilitli mekân kartı → "nasıl açarım" penceresi', JSON.stringify({ soon, lockWin }));
@@ -87,12 +95,19 @@ const L = require('./qa_lib.js');
   await page.click('#menuBtn'); await page.waitForTimeout(300); await page.click('#sMenu'); await page.waitForTimeout(300); await page.dblclick('#lvYes'); await page.waitForTimeout(700);
   u = await L.ui(page); ok(u.screen === 'lobby' && !u.overlay, 'Çık → lobi', JSON.stringify(u));
   if (u.screen !== 'lobby') { await page.evaluate(() => AO.lobby()); await page.waitForTimeout(500); }
+  const kayit0 = await page.evaluate(() => localStorage.getItem('ao.game')); ok(!!kayit0, 'yarıda bırakılan maç kaydedildi');
+  await lobiGez('yarıda bırakılan maçtan sonra');
+  await page.click('#nav-ogren'); await page.waitForTimeout(350); ok(!!(await page.$('#thClose')) && !(await page.$('#lvYes')), 'lobiden eğitim: "Maçtan çık?" sorulmuyor'); await page.click('#thClose'); await page.waitForTimeout(400);
+  ok((await page.evaluate(() => localStorage.getItem('ao.game'))) === kayit0, 'lobide gezerken kayıtlı maç değişmedi');
   await page.click('#lbPlay'); await page.waitForTimeout(400);
   const resume = await page.$('#tbResume'); ok(!!resume, 'masa seçiminde "Kaldığın maç" kartı');
   if (resume) { await page.click('#tbResume'); await page.waitForTimeout(600); const gr = await L.state(page); ok(gr && gr.hand === 1 && !gr.finished, 'kaldığın maça dönüş', JSON.stringify(gr)); }
   await page.reload(); await page.waitForTimeout(3200); await page.waitForSelector('#gGuest', { timeout: 15000 }); await page.click('#gGuest'); await page.waitForTimeout(2200);
   u = await L.ui(page); ok(u.screen === 'lobby', 'yenileme sonrası karşılama tekrar çıkmaz, lobi', JSON.stringify(u));
   await page.click('#lbPlay'); await page.waitForTimeout(400); ok(!!(await page.$('#tbResume')), 'yenileme sonrası kaldığın maç korunur');
+  { await page.click('#tbResume'); await page.waitForTimeout(600); const bitti = await L.playUntil(page, (g, uu) => g && g.finished && uu.overlay, 420000, log); ok(bitti && !!(await page.waitForSelector('#btnLobby', { timeout: 9000 }).catch(() => null)), 'geri dönülen maç sonuna kadar oynandı');
+    await page.click('#btnLobby'); await page.waitForTimeout(700); u = await L.ui(page); ok(!!(await page.$('#lbPlay')) && !u.overlay, 'Lobiye Dön → lobi', JSON.stringify(u)); /* u.screen'e bakılmaz: masadaki kazanan karakterin sınıfı da 'win' */ await lobiGez('biten maçtan sonra');
+    await page.waitForTimeout(1500); u = await L.ui(page); ok(!u.overlay, 'sonuç penceresi lobide yeniden açılmıyor', JSON.stringify(u)); await page.click('#lbPlay'); await page.waitForTimeout(400); ok(!(await page.$('#tbResume')), 'biten maç "Kaldığın maç" olarak görünmüyor'); }
   ok(errors.length === 0, 'sayfa hatası yok', JSON.stringify(errors.slice(0, 3)));
   console.log('CONSOLE ' + JSON.stringify(consoleErr.slice(0, 5)));
   console.log('SONUÇ: ' + pass + ' PASS / ' + fail + ' FAIL');

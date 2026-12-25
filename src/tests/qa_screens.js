@@ -21,7 +21,7 @@ const SCAN = `(() => { const TRCH = /[çğıöşüÇĞİÖŞÜ]/, ALLOW = /Döng
   ok(st.go && !st.consent, 'onay kutusu işaretlenmeden "Kabul et ve devam" kapalı');
   await page.check('#cAdult'); await page.click('#cGo'); await page.waitForTimeout(1200);
   st = await page.evaluate(() => ({ consent: JSON.parse(localStorage.getItem('ao.consent') || 'null'), screen: !!(document.querySelector('.lobby') || document.querySelector('.win') || document.querySelector('#wPlay')) }));
-  ok(st.consent && st.consent.v === '2.0' && st.consent.adult === true && st.screen, 'onay kaydedildi (v2.0, yetişkin) → hoş geldin / lobi', JSON.stringify(st));
+  ok(st.consent && st.consent.v === '3.0' && st.consent.adult === true && st.screen, 'onay kaydedildi (v3.0, yetişkin) → hoş geldin / lobi', JSON.stringify(st));
   await page.reload(); await page.waitForTimeout(1500); const again = await page.$('#cAdult'); ok(!again, 'yeniden yüklemede onay tekrar sorulmuyor');
   for (const u of ['/gizlilik', '/kosullar', '/hesap-silme']) { const r = await S.get(PORT, u); ok(r.status === 200 && /Döngü/.test(r.body) && r.body.length > 3000, 'sunucu ' + u + ' → 200 (' + r.body.length + ' karakter)', r.status); }
   await browser.close(); await S.stop(srv);
