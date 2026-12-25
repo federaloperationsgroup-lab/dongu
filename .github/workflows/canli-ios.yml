@@ -1,6 +1,7 @@
 name: iPhone denemesi, canlı sunucu (Döngü)
 # Apple'ın inceleme ekibinin göreceği yol: mağazaya giden paketin ayarları (sunucu https://dongu.app, şifresiz bağlantı yasak), İngilizce telefon, yurt dışındaki Mac.
 # Oyuna misafir girer, bot masası açar, sonunda hesabını oyunun kendi düğmesiyle siler (mobile/ios-test/canli.js). Mağazaya bir şey yüklemez.
+# Uygulama bir kez, mağaza paketiyle aynı Xcode 26'yla derlenir; iOS 26 ve iOS 27 sanal cihazlarında aynı derleme gezilir (inceleme ekibinin telefonu yeni iOS'tadır).
 # ios-deneme dalında bu dosya ya da canli.js değişince, ya da elle çalışır; main'e gönderimde kendiliğinden çalışmaz.
 on:
   workflow_dispatch:
@@ -10,15 +11,9 @@ on:
 permissions:
   contents: write
 jobs:
-  canli:
+  derle:
     runs-on: macos-15
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { cihaz: 'iPhone 17 Pro Max', ad: 'canli-iphone' }
-          - { cihaz: 'iPad Air 11-inch', ad: 'canli-ipad' }
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -41,17 +36,42 @@ jobs:
       - name: Derle (sanal cihaz)
         working-directory: mobile/ios/App
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          set -o pipefail; xcodebuild build -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | tee "$GITHUB_WORKSPACE/out/derleme.log" | grep -E 'error:|BUILD' | tail -30
-      - name: Canlı sunucuyla gezinti
-        timeout-minutes: 28
+          set -o pipefail; xcodebuild build -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" 2>&1 | grep -E 'error:|BUILD' | tail -30
+          cd "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator" && ditto -c -k --keepParent App.app "$GITHUB_WORKSPACE/App.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: uygulama, path: App.zip, retention-days: 3 }
+  canli:
+    needs: derle
+    runs-on: ${{ matrix.makine }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { makine: 'macos-15', cihaz: 'iPhone 17 Pro Max', ad: 'canli-iphone' }
+          - { makine: 'macos-15', cihaz: 'iPad Air 11-inch', ad: 'canli-ipad' }
+          - { makine: 'xcode-27', cihaz: 'iPhone 18 Pro Max|iPhone 18 Pro|iPhone 18|iPhone 17 Pro Max', ad: 'canli-iphone-27' }
+          - { makine: 'xcode-27', cihaz: 'iPad Air 11-inch|iPad Pro 11-inch|iPad Air|iPad', ad: 'canli-ipad-27' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { name: uygulama }
+      - name: Sanal cihazlar
         run: |
-          set -o pipefail
-          node mobile/ios-test/canli.js "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app" out "${{ matrix.cihaz }}" 2>&1 | tee out/canli.log
+          [ "${{ matrix.makine }}" = macos-15 ] && { ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; }
+          xcodebuild -version; xcrun simctl list runtimes | grep iOS; ditto -x -k App.zip . && ls -d App.app
+      - name: Canlı sunucuyla gezinti
+        timeout-minutes: 30
+        run: |
+          mkdir -p out; set -o pipefail
+          node mobile/ios-test/canli.js App.app out "${{ matrix.cihaz }}" 2>&1 | tee out/canli.log
       - name: Görüntüleri küçült ve ios-deneme sayfasına koy
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p kucuk && find out -name '*.png' | while read -r f; do o="kucuk/$(basename "$(dirname "$f")")__$(basename "$f" .png).jpg"; sips -s format jpeg -s formatOptions 82 "$f" --out "$o" >/dev/null 2>&1 || true; done
-          cp out/*.log out/*.txt kucuk/ 2>/dev/null || true; for v in $(find out -name '*.mp4'); do cp "$v" "kucuk/$(basename "$(dirname "$v")")__$(basename "$v")"; done; (cd kucuk && zip -q -r "../ios-deneme-${{ matrix.ad }}.zip" .); ls -la ios-deneme-*.zip
+          cp out/*.log out/*.txt kucuk/ 2>/dev/null || true; for v in $(find out -name '*.mp4'); do cp "$v" "kucuk/$(basename "$(dirname "$v")")__$(basename "$v")"; done; cp ~/Library/Logs/DiagnosticReports/*.ips kucuk/ 2>/dev/null || true
+          (cd kucuk && zip -q -r "../ios-deneme-${{ matrix.ad }}.zip" .); ls -la ios-deneme-*.zip
           for i in 1 2 3; do gh release upload ios-deneme "ios-deneme-${{ matrix.ad }}.zip" --clobber && break; sleep 6; done

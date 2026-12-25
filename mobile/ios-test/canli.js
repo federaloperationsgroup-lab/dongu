@@ -17,8 +17,8 @@ let pass = 0, fail = 0; const ok = (c, n, x) => { c ? pass++ : fail++; console.l
 const kart = () => js("var c = document.querySelector('#overlay .card') || document.querySelector('#screen'); return c ? c.innerText.replace(/\\s+/g, ' ').slice(0, 420) : ''");
 (async () => {
   const dev = JSON.parse(sim('list', 'devices', 'available', '-j')).devices, all = []; Object.keys(dev).forEach((rt) => dev[rt].forEach((d) => all.push(Object.assign({ rt: rt.split('.').pop() }, d))));
-  const d = all.filter((x) => x.name === AD || x.name.startsWith(AD)).sort((a, b) => (a.rt < b.rt ? 1 : -1))[0]; if (!d) { console.log('FAIL ' + AD + " bu Mac'te yok: " + [...new Set(all.map((x) => x.name))].join(', ')); process.exit(1); }
-  const dir = path.join(OUT, 'canli-' + d.name.replace(/[^\w]+/g, '-')); fs.mkdirSync(dir, { recursive: true }); let hesap = false;
+  let d = null; for (const ad of AD.split('|')) { d = d || all.filter((x) => x.name.startsWith(ad)).sort((a, b) => (a.rt < b.rt ? 1 : -1))[0]; } // 'iPhone 18 Pro Max|iPhone 18 Pro': bulunan ilk ad, en yeni iOS if (!d) { console.log('FAIL ' + AD + " bu Mac'te yok: " + [...new Set(all.map((x) => x.name + ' ' + x.rt))].join(', ')); process.exit(1); }
+  let gunlukSon = null; const dir = path.join(OUT, 'canli-' + d.name.replace(/[^\w]+/g, '-')); fs.mkdirSync(dir, { recursive: true }); let hesap = false;
   const shot = (n) => { try { sim('io', d.udid, 'screenshot', '--type=png', path.join(dir, n + '.png')); } catch (e) { console.log('  görüntü alınamadı ' + n); } };
   const sil = async () => { // hesabı oyunun kendi penceresinden sil
     await js("DonguApp.overlay(null); AO.showLobby(); AO.help('settings')"); await sleep(1500); await js("document.querySelectorAll('#overlay code').forEach(function (c) { c.textContent = '…'; }); return 1"); shot('10-ayarlar'); ok(await until("document.querySelector('#sDelete')", 9000), 'ayarlarda hesap silme düğmesi var');
@@ -28,12 +28,15 @@ const kart = () => js("var c = document.querySelector('#overlay .card') || docum
   try {
     console.log('=== ' + d.name + ' (' + d.rt + '), canlı sunucu, İngilizce telefon');
     if (d.state !== 'Booted') sim('boot', d.udid); sim('bootstatus', d.udid, '-b'); try { sim('spawn', d.udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLanguages', '-array', 'en-US'); sim('spawn', d.udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLocale', 'en_US'); } catch (e) {}
-    sim('install', d.udid, APP); const ta = Date.now(); sim('launch', d.udid, BUNDLE);
+    const gunluk = (sure, kosul) => { try { return execFileSync('xcrun', ['simctl', 'spawn', d.udid, 'log', 'show', '--last', sure, '--style', 'compact', '--predicate', kosul], { encoding: 'utf8', maxBuffer: 6e7, timeout: 200000 }).split('\n').filter((l) => /^\d{4}-/.test(l)); } catch (e) { return ['okunamadı ' + String(e.message).slice(0, 80)]; } };
+    gunlukSon = () => gunluk('14m', '(process == "App" OR process BEGINSWITH "com.apple.WebKit") AND (eventMessage CONTAINS "gpuProcessExited" OR eventMessage CONTAINS "GPUProcessConnection::didClose" OR eventMessage CONTAINS "processDidTerminate" OR eventMessage CONTAINS "didBecomeUnresponsive" OR eventMessage CONTAINS[c] "exceeded memory" OR eventMessage CONTAINS "GPU Timeout")');
+    await sleep(15000); console.log('  oyun kurulmadan önce, makinenin kendi ekran hatası (1 dk): ' + gunluk('1m', 'eventMessage CONTAINS "IOSurfaceQueryTransactionList"').length + ' satır'); // sıfırdan büyükse sorun makinenin sanal ekran kartında, oyunda değil
+    sim('install', d.udid, APP); const av = spawn('xcrun', ['simctl', 'io', d.udid, 'recordVideo', '--codec=h264', '--force', path.join(dir, 'acilis.mp4')], { stdio: 'ignore' }); await sleep(3000); const ta = Date.now(); sim('launch', d.udid, BUNDLE);
     ok(await until("document.querySelector('#gGuest')", 180000), 'giriş ekranı açıldı', ((Date.now() - ta) / 1000).toFixed(1) + ' sn'); await sleep(1500); shot('01-giris');
     const i = await js("return { dil: document.documentElement.lang, w: innerWidth, h: innerHeight, kaynak: location.origin, surum: (document.body.innerText.match(/v\\d+\\.\\d+/) || [''])[0] }"); ok(i.dil === 'en' && i.kaynak === 'capacitor://localhost', 'İngilizce telefonda oyun İngilizce açılıyor', JSON.stringify(i));
     await js("document.querySelector('#gGuest').click()"); ok(await until("document.querySelector('#cAdult')", 15000), 'onay penceresi', await kart()); await sleep(600); shot('02-onay');
     await js("document.querySelector('#cAdult').click(); document.querySelector('#cGo').click()"); const t1 = Date.now(); ok(await until("document.querySelector('#wPlay')", 45000), 'karşılama', ((Date.now() - t1) / 1000).toFixed(1) + ' sn'); hesap = await js('return !!(AO.acc && AO.acc.auth && AO.acc.on)'); ok(hesap, 'canlı sunucuda misafir hesabı açıldı'); await sleep(1500); shot('03-karsilama');
-    await js("document.querySelector('#wPlay').click()"); ok(await until("document.querySelector('#lbPlay')", 20000), 'lobi'); await sleep(6000); shot('04-lobi');
+    await js("document.querySelector('#wPlay').click()"); ok(await until("document.querySelector('#lbPlay')", 20000), 'lobi'); await sleep(6000); shot('04-lobi'); av.kill('SIGINT');
     ok(await until("AO.soc && AO.soc.ws && AO.soc.ws.readyState === 1 && /^wss:\\/\\/dongu\\.app/.test(AO.soc.ws.url)", 20000), 'canlı bağlantı açık (wss://dongu.app)');
     ok(await js("return await new Promise(function (r) { AO.api('/api/me', AO.accBody(), function (e, p) { r(!e && !!p); }); })"), 'sunucu hesabı tanıyor');
     console.log('  pano: ' + JSON.stringify(await js("return { guvenli: window.isSecureContext, api: !!(navigator.clipboard && navigator.clipboard.writeText), eski: document.queryCommandSupported('copy') }")));
@@ -55,6 +58,7 @@ const kart = () => js("var c = document.querySelector('#overlay .card') || docum
     await js("AO.help('settings')"); await sleep(900); await js("document.querySelector('#helpClose').click()"); await sleep(1500); const lb = await js("return { ekran: AO.app.state, mac: !!AO.state(), lobi: !!document.querySelector('#lbPlay') }"); ok(lb.ekran === 'LOBBY' && !lb.mac && lb.lobi, 'maçtan çıkınca lobide kalıyor (maç arkada sürmüyor)', JSON.stringify(lb));
     await sil(); await js("setTimeout(function () { document.querySelector('#delDone').click(); }, 60); return 1"); await sleep(5000); ok(await until("document.querySelector('#gGuest')", 60000), 'silince giriş ekranına dönüyor'); shot('13-yeniden-giris');
   } catch (e) { ok(false, 'beklenmeyen hata', e.message); shot('99-hata'); try { if (hesap) await sil(); } catch (x) { console.log('  hesap silinemedi: ' + x.message); } }
+  try { const l = JSON.parse(JSON.stringify(gunlukSon ? gunlukSon() : [])); console.log('  WebKit süreç olayları: ' + (l.length ? '\n    ' + l.slice(0, 14).map((x) => x.slice(11, 250)).join('\n    ') : 'yok')); } catch (e) {}
   if (hesap) console.log('UYARI deneme hesabı canlı sunucuda kaldı');
   console.log('SONUÇ ' + pass + ' geçti, ' + fail + ' kaldı'); try { sim('shutdown', d.udid); } catch (e) {} process.exit(fail ? 1 : 0);
 })();

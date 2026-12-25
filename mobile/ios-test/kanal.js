@@ -2,7 +2,7 @@
 (function () {
   var B = 'http://localhost:9777', G = window.__GUNLUK = [];
   window.addEventListener('error', function (e) { G.push('hata: ' + (e.message || '') + ' ' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '')); });
-  window.addEventListener('unhandledrejection', function (e) { G.push('yakalanmayan: ' + String(e.reason && (e.reason.message || e.reason))); });
+  window.addEventListener('unhandledrejection', function (e) { G.push('yakalanmayan: ' + String(e.reason && ((e.reason.name || '') + ' ' + (e.reason.message || e.reason))) + ' @' + Math.round(performance.now() / 1000) + ' sn ' + String(e.reason && e.reason.stack || '').split('\n').slice(0, 3).join(' < ').slice(0, 200)); });
   window.__BILDIRIM = []; new MutationObserver(function (l) { l.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, function (n) { if (n.classList && n.classList.contains('toast')) window.__BILDIRIM.push(n.textContent); }); }); }).observe(document.documentElement, { childList: true, subtree: true });
   fetch(B + '/basla', { method: 'POST', body: location.href }).catch(function () {}); // sayfa kaç kez açıldı: içerik süreci düşerse Capacitor sayfayı yeniler
   function tur() {
