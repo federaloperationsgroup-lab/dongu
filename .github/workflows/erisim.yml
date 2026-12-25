@@ -1,0 +1,42 @@
+name: Yurt dışından erişim (Döngü)
+# Apple ve Google'ın inceleme ekipleri yurt dışından bağlanır. Bu iş, GitHub'ın yurt dışındaki makinesinden canlı oyuna ve mağazaya yazılan adreslere bakar.
+# Hesap açmaz, oyuna girmez, sunucu adresi yazdırmaz. Yalnız ios-deneme dalında.
+on:
+  push:
+    branches: [ios-deneme]
+    paths: ['.github/workflows/erisim.yml']
+permissions:
+  contents: read
+jobs:
+  bak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Makinenin ülkesi
+        run: curl -s --max-time 15 https://www.cloudflare.com/cdn-cgi/trace | grep '^loc=' || echo "ülke okunamadı"
+      - name: Adresler
+        run: |
+          e=0
+          for u in https://dongu.app/durum https://dongu.app/ https://dongu.app/gizlilik https://dongu.app/kosullar https://dongu.app/hesap-silme https://dongu.app/iletisim https://orvundagames.com/ https://orvundagames.com/destek https://orvundagames.com/oyunlar/dongu https://orvundagames.com/oyunlar/dongu/gizlilik https://orvundagames.com/oyunlar/dongu/kosullar https://orvundagames.com/oyunlar/dongu/veri-silme; do
+            k=$(curl -sSL -o /tmp/x --max-time 40 -w '%{http_code} | ilk bağlantı %{time_connect} sn | toplam %{time_total} sn | %{size_download} bayt' "$u" 2>/tmp/h) || k="$k | HATA: $(sed 's/[0-9]\{1,3\}\(\.[0-9]\{1,3\}\)\{3\}/(adres)/g' /tmp/h | head -c 160)"
+            echo "$u → $k"; case "$k" in 200*) ;; *) e=1;; esac
+          done
+          curl -s --max-time 20 https://dongu.app/durum | head -c 60; echo
+          exit $e
+      - name: iPhone uygulamasının kökeniyle istek ve canlı bağlantı
+        if: always()
+        run: |
+          for o in capacitor://localhost https://localhost; do
+            curl -s -D /tmp/b -o /dev/null --max-time 20 -H "Origin: $o" https://dongu.app/api/masalar; echo "$o → $(head -1 /tmp/b | tr -d '\r') | $(grep -i '^access-control-allow-origin' /tmp/b | tr -d '\r')"
+          done
+          cat > /tmp/ws.mjs <<'JS'
+          const dene = (o) => new Promise((r) => {
+            const t = Date.now(), w = new WebSocket('wss://dongu.app', { headers: { Origin: o } }); const bit = (s) => { try { w.close(); } catch (e) {} r(o + ' → ' + s + ' (' + (Date.now() - t) + ' ms)'); };
+            w.onopen = () => { w.send(JSON.stringify({ t: 'ping' })); }; w.onmessage = (m) => bit('açıldı, yanıt: ' + String(m.data).slice(0, 60)); w.onerror = () => bit('HATA'); setTimeout(() => bit(w.readyState === 1 ? 'açıldı, yanıt gelmedi' : 'açılmadı'), 15000); });
+          for (const o of ['capacitor://localhost', 'https://localhost']) console.log(await dene(o));
+          process.exit(0);
+          JS
+          node --version; node /tmp/ws.mjs
+      - name: Sertifika
+        if: always()
+        run: echo | openssl s_client -connect dongu.app:443 -servername dongu.app 2>/dev/null | openssl x509 -noout -issuer -enddate; echo | openssl s_client -connect dongu.app:443 -servername dongu.app -tls1_2 2>/dev/null | grep -E 'Protocol|Cipher' | head -3
