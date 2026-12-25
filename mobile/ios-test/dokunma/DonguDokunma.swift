@@ -11,6 +11,7 @@ final class DonguDokunma: XCTestCase {
     override func setUp() async throws {
         continueAfterFailure = true
         oyun = XCUIApplication(bundleIdentifier: "app.dongu.okey")
+        oyun.launchArguments = ["-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"] // oyun Türkiye'de çıkıyor: Türkçe telefon
     }
 
     private func iste(_ yol: String, _ govde: String, _ sn: TimeInterval) async throws -> Any? {
@@ -64,7 +65,7 @@ final class DonguDokunma: XCTestCase {
             try await dokun("#gRecover") // koşullar onaylanmadıysa önce onay penceresi açılır
             await kontrol(await bekle("document.querySelector('#cAdult')", 15), "düğmeye dokununca onay penceresi açıldı")
             try await sayfa("window.__IZI = 7")
-            try await dokun("#overlay a[href$=\"gizlilik\"]")
+            try await dokun("#overlay a[href*=\"/gizlilik\"]") // İngilizcede adresin sonunda #en var
             let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
             await kontrol(safari.wait(for: .runningForeground, timeout: 40), "gizlilik bağlantısı Safari'de açıldı"); await dur(3)
             await resim("d1-safari")
@@ -81,6 +82,7 @@ final class DonguDokunma: XCTestCase {
             await kontrol(await bekle("document.querySelector('#rvCode')", 12), "Hesabımı geri yükle penceresi")
             try await dokun("#rvCode")
             let klavye = oyun.keyboards.firstMatch.waitForExistence(timeout: 15); await dur(1.2)
+            for ad in ["Continue", "Sürdür", "Devam"] where oyun.buttons[ad].exists { oyun.buttons[ad].tap(); await dur(0.8) } // yeni cihazda klavyenin tanıtım kartı
             await resim("d3-klavye")
             let olcu = "var r = document.querySelector('#rvCode').getBoundingClientRect(), v = visualViewport, s = document.getElementById('stage').getBoundingClientRect(); return JSON.stringify({ ic: innerHeight, gorunen: Math.round(v.height), ust: Math.round(v.offsetTop), kutuUst: Math.round(r.top), kutuAlt: Math.round(r.bottom), kayma: Math.round(document.scrollingElement.scrollTop), sahne: Math.round(s.height), odak: (document.activeElement || {}).id || '' })"
             await kontrol(klavye, "kutuya dokununca klavye açıldı", try await sayfa(olcu))
