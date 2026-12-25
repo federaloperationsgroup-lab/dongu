@@ -1,6 +1,6 @@
 {
   "name": "dongu-mobile",
-  "version": "10.26.0",
+  "version": "10.27.0",
   "private": true,
   "description": "Döngü — Android ve iOS mağaza uygulaması (Capacitor 8). Web paketi www/ içine public.zip + assets.zip'ten açılır; sunucu dongu.app. v10.20: satın alma kendi eklentimizle (plugins/dongu-store, Google Play Faturalandırma); reklam eklentisi yalnız app-config.json \"ads\": true iken kurulur (optional-plugins.sh).",
   "scripts": {

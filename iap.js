@@ -10,11 +10,14 @@
 //        IAP_SANDBOX_OK=1 (lisans testçisi satın almalarını da işle); GP_VOIDED_MS (iade taraması aralığı, varsayılan 30 dk; 0 = kapalı);
 //        GP_API_BASE, GP_TOKEN_URL (yalnız test). Hizmet hesabı tanımlı değilse satın alma kapalıdır (uygulamada "mağaza hazır değil").
 // DİKKAT: iç test ve lisans testçisi satın almaları "deneme" olarak gelir; bu dönemde IAP_SANDBOX_OK=1 olmalı, herkese açık yayında kapatılmalı.
-// iOS (App Store) doğrulaması bu sürümde yok; ayrı sürümde eklenecek.
+// v10.27: iPhone (App Store). Uygulama, App Store'un imzaladığı satın alma kaydını (JWS) belirteç olarak yollar; sunucu Apple'ın imzasını kendisi denetler
+// (apple.js; Apple'a istek atılmaz, anahtar dosyası gerekmez) → hesaba işler → "bitir" der (uygulama kaydı App Store'da kapatır). Kimlik (tx) = App Store işlem numarası.
+// İade: App Store'un imzalı bildirimi (POST /api/iap/apple; App Store Connect'te adres olarak https://dongu.app/api/iap/apple yazılır, sürüm 2).
+// Ortam: APPLE_IAP=0 App Store satın almasını kapatır; APPLE_BUNDLE (varsayılan app.dongu.okey); APPLE_ROOT_FP yalnız test. TestFlight ve Apple incelemesi "Sandbox" gelir → IAP_SANDBOX_OK=1.
 // v10.22: satın almadan önce gösterilen ön bilgilendirmenin özeti (sürüm, an, dil, gösterilen fiyat, iki onay) satın almayla birlikte saklanır
 // (Mesafeli Sözleşmeler Yönetmeliği m. 5/6: ispat yükü sağlayıcıda; m. 20: üç yıl saklama). Oyuncu kendi kayıtlarını /api/iap/mine ile görür.
 'use strict';
-var fs = require('fs'), path = require('path'), https = require('https'), http = require('http'), crypto = require('crypto');
+var fs = require('fs'), path = require('path'), https = require('https'), http = require('http'), crypto = require('crypto'), Apple = require('./apple.js');
 
 var PRODUCTS = {
   altin_kucuk: { name: 'Küçük Kese', gold: 5000, priceHint: '49,99 TL', kind: 'gold', desc: '5.000 altın' },
@@ -28,6 +31,7 @@ var ORDER = ['baslangic', 'altin_kucuk', 'altin_orta', 'altin_buyuk', 'altin_dev
 var SELLER = { unvan: 'Orvunda Games Yazılım ve Oyun Teknolojileri Limited Şirketi', adres: 'Barbaros Mah. 75. Yıl Sok. No: 7/1, Merkez / Çanakkale', mersis: '0648188542600001', tel: '0546 814 22 57', eposta: 'info@orvundagames.com' };
 var SANDBOX_OK = !!process.env.IAP_SANDBOX_OK;
 var PKG = process.env.GP_PACKAGE || process.env.ANDROID_PACKAGE || 'app.dongu.okey';
+var AP_ON = process.env.APPLE_IAP !== '0', AP_BUNDLE = process.env.APPLE_BUNDLE || 'app.dongu.okey', AP_ROOT = process.env.APPLE_ROOT_FP || '';
 var GP_API = process.env.GP_API_BASE || 'https://androidpublisher.googleapis.com';
 var VOIDED_MS = process.env.GP_VOIDED_MS != null && process.env.GP_VOIDED_MS !== '' ? (parseInt(process.env.GP_VOIDED_MS, 10) || 0) : 30 * 60000;
 function loadSA() { // Google hizmet hesabı: yalnız sunucuda durur (ortam değişkeni ya da dosya); depoya ve sohbete yazılmaz
@@ -208,20 +212,50 @@ function playVerify(playerId, product, token, info, cb) { // info: cleanInfo son
     });
   });
 }
-// Uygulamanın eşitleme çağrısı: purchases = [{ store: 'play', product, token, info }]. Hesaba işlenmemiş olanlar doğrulanıp işlenir.
+// ---------- App Store (v10.27) ----------
+function appleTx(p) { return (p.environment === 'Production' ? 'AP.' : 'APS.') + String(p.transactionId); } // deneme ortamının numaraları ayrı ön ekle: gerçek numarayla karışmaz
+function applePayload(jws) { return Apple.verify(jws, AP_ROOT); }
+function appleOk(p) { return !!p && p.bundleId === AP_BUNDLE && /^\d{1,30}$/.test(String(p.transactionId || '')) && (p.environment === 'Production' || p.environment === 'Sandbox'); }
+function appleVerify(playerId, product, token, info, cb) {
+  if (!PRODUCTS[product]) return cb(null, { state: 'unknown', finish: false });
+  var p; try { p = applePayload(token); } catch (e) { if (!e.invalid) return cb(e); console.log('satın alma: ' + e.message); return cb(null, { state: 'invalid', finish: false }); }
+  if (!appleOk(p) || p.productId !== product || p.type !== 'Consumable') return cb(null, { state: 'invalid', finish: false });
+  var test = p.environment !== 'Production', tx = appleTx(p);
+  if (test && !SANDBOX_OK) return cb(null, { state: 'sandbox', finish: false });
+  if (p.revocationDate) return refund(tx, function (e) { if (e) return cb(e); cb(null, { state: 'cancelled', finish: true }); }); // iade edilmiş kayıt: verilmişse geri alınır, verilmemişse verilmez; App Store'da kapatılır
+  if (Number(p.quantity) > 1) console.log('satın alma: çoklu adet (' + p.quantity + ') bir kez işlendi: ' + playerId + ' ' + product);
+  var mil = Number(p.price); // App Store fiyatı binde bir birimle yazar (49990 = 49,99)
+  credit(playerId, product, tx, { store: 'APP_STORE', at: Number(p.purchaseDate) || 0, price: mil > 0 ? mil / 1000 : (info && info.micros ? info.micros / 1e6 : null), currency: /^[A-Z]{3}$/.test(String(p.currency || '')) ? p.currency : (info && info.cur || null), raw: { via: 'apple', env: test ? 'test' : 'prod', region: p.storefront || undefined, info: info || undefined } }, function (e, r) {
+    if (e) return cb(e); cb(null, r.dup ? { state: 'dup', finish: true } : { state: 'ok', finish: true, gold: r.gold, items: r.items }); });
+}
+// App Store bildirimi (sürüm 2): { signedPayload }. Yalnız iade işlenir (REFUND, REVOKE); ötekiler kabul edilip geçilir. İmza geçersizse 400; veritabanı hatasında da 400 (Apple yeniden yollar).
+function appleNotify(body, cb) {
+  if (!AP_ON) return cb(new Error('App Store kapalı'));
+  var n, t; try { n = applePayload(body && body.signedPayload); } catch (e) { return cb(e); }
+  var d = n.data || {}; if (n.notificationType === 'TEST') { console.log('App Store bildirimi: deneme bildirimi geldi'); return cb(null, { ok: true }); }
+  if (d.bundleId !== AP_BUNDLE) return cb(new Error('başka uygulama'));
+  if (n.notificationType === 'REFUND_REVERSED') { console.log('App Store bildirimi: iade geri alındı (' + n.notificationUUID + '); elle bakılmalı'); return cb(null, { ok: true }); }
+  if (n.notificationType !== 'REFUND' && n.notificationType !== 'REVOKE') return cb(null, { ok: true });
+  try { t = applePayload(d.signedTransactionInfo); } catch (e) { return cb(e); }
+  if (!appleOk(t)) return cb(new Error('kayıt okunamadı'));
+  refund(appleTx(t), function (e, r) { if (e) return cb(e); if (r && r.ok) AP_REFUNDS++; if (r && r.unknown) console.log('App Store bildirimi: iade edilen satın alma kayıtta yok (' + appleTx(t) + ')'); cb(null, { ok: true }); });
+}
+var AP_REFUNDS = 0;
+// Uygulamanın eşitleme çağrısı: purchases = [{ store: 'play' | 'apple', product, token, info }]. Hesaba işlenmemiş olanlar doğrulanıp işlenir.
 var RATE = {}, RATE_N = 40, RATE_MS = 10 * 60000; // oyuncu başına 10 dakikada en çok 40 doğrulama (Google kotası ve kötüye kullanım)
 function limited(playerId, n) { var t = now(), r = RATE[playerId]; if (!r || t - r.t > RATE_MS) r = RATE[playerId] = { t: t, n: 0 }; if (r.n + n > RATE_N) return true; r.n += n; return false; }
 function sync(playerId, purchases, cb) {
   var list = Array.isArray(purchases) ? purchases.filter(function (x) { return x && typeof x === 'object'; }).slice(0, 10) : [];
-  if (!playReady()) return cb(null, { credited: [], finish: [], results: [], off: true });
+  if (!playReady() && !AP_ON) return cb(null, { credited: [], finish: [], results: [], off: true });
   if (!list.length) return cb(null, { credited: [], finish: [], results: [] });
   if (limited(playerId, list.length)) return cb(new Error('Çok fazla deneme; birkaç dakika sonra tekrar dene.'));
   var credited = [], finish = [], results = [], i = 0;
   (function next() {
-    if (i >= list.length) return cb(null, { credited: credited, finish: finish, results: results });
+    if (i >= list.length) return cb(null, { credited: credited, finish: finish, results: results, off: results.every(function (x) { return x.state === 'off'; }) || undefined });
     var it = list[i++], product = String(it.product || ''), store = String(it.store || 'play');
-    if (store !== 'play') { results.push({ product: product, state: 'unsupported' }); return next(); }
-    playVerify(playerId, product, it.token, cleanInfo(it.info), function (e, r) {
+    var fn = store === 'play' && playReady() ? playVerify : store === 'apple' && AP_ON ? appleVerify : null;
+    if (!fn) { results.push({ product: product, state: store === 'play' || store === 'apple' ? 'off' : 'unsupported' }); return next(); }
+    fn(playerId, product, it.token, cleanInfo(it.info), function (e, r) {
       if (e) { console.log('satın alma doğrulanamadı: ' + playerId + ' ' + product + ': ' + e.message); results.push({ product: product, state: 'error' }); return next(); }
       if (r.finish) finish.push(it.token);
       if (r.state === 'ok') credited.push({ product: product, gold: r.gold, items: r.items });
@@ -256,6 +290,6 @@ function list(cb) {
   if (DB) return DB.query('SELECT tx, player, product, store, price, currency, at, status FROM purchases ORDER BY at DESC LIMIT 200').then(function (r) { cb(null, r.rows.map(function (x) { x.at = parseInt(x.at, 10); x.price = x.price == null ? null : parseFloat(x.price); return x; })); }).catch(cb);
   cb(null, mem.slice().sort(function (a, b) { return b.at - a.at; }).slice(0, 200));
 }
-function store() { return { play: playReady(), sandbox: SANDBOX_OK }; } // uygulamaya verilen özet (iç ayrıntı yok)
-function configured() { return { play: playReady(), sandbox: SANDBOX_OK, pkg: PKG, voidedMs: VOIDED_MS, voidedOk: VOIDED.ok, voidedErr: VOIDED.err, refunds: VOIDED.n }; }
-module.exports = { PRODUCTS: PRODUCTS, products: products, init: init, credit: credit, refund: refund, sync: sync, voidedPoll: voidedPoll, list: list, mine: mine, SELLER: SELLER, store: store, configured: configured };
+function store() { return { play: playReady(), apple: AP_ON, sandbox: SANDBOX_OK }; } // uygulamaya verilen özet (iç ayrıntı yok)
+function configured() { return { play: playReady(), apple: AP_ON, appleRefunds: AP_REFUNDS, sandbox: SANDBOX_OK, pkg: PKG, voidedMs: VOIDED_MS, voidedOk: VOIDED.ok, voidedErr: VOIDED.err, refunds: VOIDED.n }; }
+module.exports = { PRODUCTS: PRODUCTS, products: products, init: init, credit: credit, refund: refund, sync: sync, appleNotify: appleNotify, voidedPoll: voidedPoll, list: list, mine: mine, SELLER: SELLER, store: store, configured: configured };

@@ -688,8 +688,8 @@ function route(prefix, fn) { routes.push({ prefix: prefix, fn: fn }); }
 function handleHttp(req, res, url) {
   if (url.indexOf('/api/') !== 0) return false;
   if (req.method !== 'POST') { res.writeHead(405); res.end(); return true; }
-  var chunks = [], size = 0;
-  req.on('data', function (c) { size += c.length; if (size > 20000) { req.destroy(); return; } chunks.push(c); });
+  var chunks = [], size = 0, most = url.indexOf('/api/iap/') === 0 ? 100000 : 20000; // v10.27: App Store'un imzalı kayıtları sertifikalarıyla birlikte gelir (kayıt başına yaklaşık 6 KB)
+  req.on('data', function (c) { size += c.length; if (size > most) { req.destroy(); return; } chunks.push(c); });
   req.on('end', function () {
     var body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) {}
     var done = function (e, out) {
