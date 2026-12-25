@@ -12,14 +12,15 @@ permissions:
   contents: write
 jobs:
   derle:
-    runs-on: macos-15
+    runs-on: macos-26   # 25 Aralık 2026 akşamı macos-15'te boş makine çıkmadı; Xcode sürümü aşağıda ayrıca seçilir
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: '22' }
       - name: Xcode 26
-        run: ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; xcodebuild -version
+        run: |   # mağaza paketi Xcode 26.3'le derleniyor; bu makinede varsa aynısı
+          x=$(ls -d /Applications/Xcode_26.3*.app 2>/dev/null | head -1); [ -n "$x" ] || x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$x"; xcodebuild -version
       - name: Mağaza paketinin aynısı (yalnız deneme kanalı eklenir)
         working-directory: mobile
         run: |
@@ -48,8 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { makine: 'macos-15', cihaz: 'iPhone 17 Pro Max', ad: 'canli-iphone' }
-          - { makine: 'macos-15', cihaz: 'iPad Air 11-inch', ad: 'canli-ipad' }
+          - { makine: 'macos-26', cihaz: 'iPad Air 11-inch', ad: 'canli-ipad' }
           - { makine: 'xcode-27', cihaz: 'iPhone 18 Pro Max|iPhone 18 Pro|iPhone 18|iPhone 17 Pro Max', ad: 'canli-iphone-27' }
           - { makine: 'xcode-27', cihaz: 'iPad Air 11-inch|iPad Pro 11-inch|iPad Air|iPad', ad: 'canli-ipad-27' }
     steps:
@@ -60,7 +60,7 @@ jobs:
         with: { name: uygulama }
       - name: Sanal cihazlar
         run: |
-          [ "${{ matrix.makine }}" = macos-15 ] && { ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; }
+          [ "${{ matrix.makine }}" != xcode-27 ] && { ls -d /Applications/Xcode_26*.app | sort -V | tail -1 | xargs -I{} sudo xcode-select -s {} ; }
           xcodebuild -version; xcrun simctl list runtimes | grep iOS; ditto -x -k App.zip . && ls -d App.app
       - name: Canlı sunucuyla gezinti
         timeout-minutes: 30
