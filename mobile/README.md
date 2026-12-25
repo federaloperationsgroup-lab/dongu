@@ -67,3 +67,4 @@ Anahtar **Team Key** ve yetkisi **Admin** olmalı: imza sertifikasını Apple sa
 ```
 cd mobile && npm install && sh prepare-www.sh && npm run add:android && npx cap sync android && cd android && ./gradlew assembleDebug   # Node 22+, JDK 21
 ```
+
